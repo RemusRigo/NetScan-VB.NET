@@ -4,6 +4,7 @@ NetScan: a network scanner utility
 ![Screenshot](https://github.com/RemusRigo/NetScan-VB.NET/blob/main/Screenshots/Screenshot.png)
 
 
+
 ## 👤 Author
 
 * [@remusrigo](https://github.com/RemusRigo)
@@ -55,6 +56,7 @@ See the [User's Guide](Users%20Guide.md) for downloads, runtimes, installation a
 
 ## 🗺️ Roadmap
 
+* 2026-11-26: Fix: IDE error for multiple frameworks
 * 2026-11-26: Add: .NET 4.8 framework
 * 2026-11-06: Add: Show total online devices
 * 2026-11-06: Fix: Change every MAC to uppercase so the comparison is case-safe
