@@ -62,10 +62,8 @@ Partial Class frmNetScan
       ' 
       ' tsBtnScan
       ' 
-      tsBtnScan.DisplayStyle = ToolStripItemDisplayStyle.Image
-      tsBtnScan.ImageTransparentColor = Color.Magenta
+      tsBtnScan.DisplayStyle = ToolStripItemDisplayStyle.Text
       tsBtnScan.Name = "tsBtnScan"
-      tsBtnScan.Size = New Size(36, 37)
       tsBtnScan.Text = "Scan"
       tsBtnScan.ToolTipText = "Scan Range"
       '
@@ -77,39 +75,34 @@ Partial Class frmNetScan
       ' tsBtnHideOffline
       ' 
       tsBtnHideOffline.CheckOnClick = True
-      tsBtnHideOffline.DisplayStyle = ToolStripItemDisplayStyle.Image
-      tsBtnHideOffline.ImageTransparentColor = Color.Magenta
+      tsBtnHideOffline.DisplayStyle = ToolStripItemDisplayStyle.Text
       tsBtnHideOffline.Name = "tsBtnHideOffline"
-      tsBtnHideOffline.Size = New Size(36, 37)
       tsBtnHideOffline.Text = "Hide Offline"
       tsBtnHideOffline.ToolTipText = "Hide offline IP's"
       ' 
       ' tsBtnHideHostname
       ' 
       tsBtnHideHostname.CheckOnClick = True
-      tsBtnHideHostname.DisplayStyle = ToolStripItemDisplayStyle.Image
-      tsBtnHideHostname.ImageTransparentColor = Color.Magenta
+      tsBtnHideHostname.DisplayStyle = ToolStripItemDisplayStyle.Text
       tsBtnHideHostname.Name = "tsBtnHideHostname"
-      tsBtnHideHostname.Size = New Size(36, 37)
       tsBtnHideHostname.Text = "Hide Hostname"
+      tsBtnHideHostname.ToolTipText = "Hide the Hostname column"
       ' 
       ' tsBtnHideMAC
       ' 
       tsBtnHideMAC.CheckOnClick = True
-      tsBtnHideMAC.DisplayStyle = ToolStripItemDisplayStyle.Image
-      tsBtnHideMAC.ImageTransparentColor = Color.Magenta
+      tsBtnHideMAC.DisplayStyle = ToolStripItemDisplayStyle.Text
       tsBtnHideMAC.Name = "tsBtnHideMAC"
-      tsBtnHideMAC.Size = New Size(36, 37)
       tsBtnHideMAC.Text = "Hide MAC"
+      tsBtnHideMAC.ToolTipText = "Hide the MAC Address column"
       ' 
       ' tsBtnHideVendor
       ' 
       tsBtnHideVendor.CheckOnClick = True
-      tsBtnHideVendor.DisplayStyle = ToolStripItemDisplayStyle.Image
-      tsBtnHideVendor.ImageTransparentColor = Color.Magenta
+      tsBtnHideVendor.DisplayStyle = ToolStripItemDisplayStyle.Text
       tsBtnHideVendor.Name = "tsBtnHideVendor"
-      tsBtnHideVendor.Size = New Size(36, 37)
       tsBtnHideVendor.Text = "Hide Vendor"
+      tsBtnHideVendor.ToolTipText = "Hide the Vendor column"
       ' 
       ' tsBtnSep2
       ' 
@@ -193,19 +186,15 @@ Partial Class frmNetScan
       ' 
       ' tsBtnPause
       ' 
-      tsBtnPause.DisplayStyle = ToolStripItemDisplayStyle.Image
-      tsBtnPause.ImageTransparentColor = Color.Magenta
+      tsBtnPause.DisplayStyle = ToolStripItemDisplayStyle.Text
       tsBtnPause.Name = "tsBtnPause"
-      tsBtnPause.Size = New Size(36, 37)
       tsBtnPause.Text = "Pause"
       tsBtnPause.ToolTipText = "Pause / Resume scan"
       '
       ' tsBtnStop
       ' 
-      tsBtnStop.DisplayStyle = ToolStripItemDisplayStyle.Image
-      tsBtnStop.ImageTransparentColor = Color.Magenta
+      tsBtnStop.DisplayStyle = ToolStripItemDisplayStyle.Text
       tsBtnStop.Name = "tsBtnStop"
-      tsBtnStop.Size = New Size(36, 37)
       tsBtnStop.Text = "Stop"
       tsBtnStop.ToolTipText = "Stop scan"
       '

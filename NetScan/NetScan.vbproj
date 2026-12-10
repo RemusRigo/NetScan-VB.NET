@@ -33,13 +33,6 @@
 <ItemGroup>
    <EmbeddedResource Include="Res\PayPal.png" LogicalName="PayPal.png" />
    <EmbeddedResource Include="Res\Revolut.png" LogicalName="Revolut.png" />
-   <EmbeddedResource Include="Res\Play.png" LogicalName="Play.png" />
-   <EmbeddedResource Include="Res\Pause.png" LogicalName="Pause.png" />
-   <EmbeddedResource Include="Res\Stop.png" LogicalName="Stop.png" />
-   <EmbeddedResource Include="Res\Online.png" LogicalName="Online.png" />
-   <EmbeddedResource Include="Res\Host.png" LogicalName="Host.png" />
-   <EmbeddedResource Include="Res\MAC.png" LogicalName="MAC.png" />
-   <EmbeddedResource Include="Res\Vendor.png" LogicalName="Vendor.png" />
 </ItemGroup>
 
 

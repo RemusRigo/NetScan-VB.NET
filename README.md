@@ -56,6 +56,7 @@ See the [User's Guide](Users%20Guide.md) for downloads, runtimes, installation a
 
 ## 🗺️ Roadmap
 
+* 2026-12-10: Mod: Implement new UI & Skin
 * 2026-11-26: Fix: IDE error for multiple frameworks
 * 2026-11-26: Add: .NET 4.8 framework
 * 2026-11-06: Add: Show total online devices

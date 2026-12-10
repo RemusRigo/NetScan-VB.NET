@@ -1,7 +1,7 @@
 ﻿'--------------------------------------------------------------------------------------------------
 ' AppSetting.vb: Load/Save settings to JSON file
 '    © 2026 Remus Rigo
-'       v1.2.20261126
+'       v1.3.20261210
 '--------------------------------------------------------------------------------------------------
 
 Imports System.IO
@@ -15,6 +15,8 @@ Imports System.Text.Json.Nodes
 Public Class AppSettings
 
    Public Property IPRange As String = ""
+   ''' <summary>"Light", "Dark", or "" to follow the Windows app theme.</summary>
+   Public Property Theme As String = ""
    Private ReadOnly Property SettingsFile As String
       Get
          Dim exePath = Application.ExecutablePath
@@ -29,9 +31,11 @@ Public Class AppSettings
       Dim root = TryCast(New JavaScriptSerializer().DeserializeObject(File.ReadAllText(SettingsFile)), Dictionary(Of String, Object))
       Dim value As Object = Nothing
       If root IsNot Nothing AndAlso root.TryGetValue("IP Range", value) Then IPRange = TryCast(value, String)
+      If root IsNot Nothing AndAlso root.TryGetValue("Theme", value) Then Theme = If(TryCast(value, String), "")
 #Else
       Dim root As JsonNode = JsonNode.Parse(File.ReadAllText(SettingsFile))
       IPRange = root?("IP Range")?.AsValue()?.GetValue(Of String)()
+      Theme = If(root?("Theme")?.AsValue()?.GetValue(Of String)(), "")
 #End If
 
       'Dim jsonIPRange As JsonObject = TryCast(root?("IP Range"), JsonObject)
@@ -44,11 +48,16 @@ Public Class AppSettings
    Public Sub SaveSettings()
 #If NETFRAMEWORK Then
       ' same indented layout as System.Text.Json writes
-      Dim json = "{" & vbLf & "  ""IP Range"": " & New JavaScriptSerializer().Serialize(IPRange) & vbLf & "}"
+      Dim js As New JavaScriptSerializer()
+      Dim json = "{" & vbLf &
+                 "  ""IP Range"": " & js.Serialize(IPRange) & "," & vbLf &
+                 "  ""Theme"": " & js.Serialize(Theme) & vbLf &
+                 "}"
       File.WriteAllText(SettingsFile, json)
 #Else
       Dim jsonRoot As New JsonObject From {
-          {"IP Range", IPRange}
+          {"IP Range", IPRange},
+          {"Theme", Theme}
       }
 
       Dim options As New JsonSerializerOptions With {.WriteIndented = True}

@@ -26,6 +26,8 @@ Public Class frmAbout
 
       imgPayPal.Image = LoadImage("PayPal.png")
       imgRevolut.Image = LoadImage("Revolut.png")
+
+      ApplyTheme(Me) ' handle exists now, so the title bar is themed too
    End Sub
 
    '-----------------------------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 ﻿'--------------------------------------------------------------------------------------------------
 ' NetScan: frmNetScan.vb: Main form
 '    © 2026 Remus Rigo
-'       v1.2.20261126
+'       v1.2.20261210
 '--------------------------------------------------------------------------------------------------
 
 Imports System.IO
@@ -14,6 +14,20 @@ Imports NetScan.API
 Public Class frmNetScan
 
    Private Const SYSMENU_ABOUT_ID As UInteger = 1000
+
+   ' Segoe MDL2 Assets icons: toolbar glyphs drawn in the theme text color
+   Private Const GlyphPlay As String = ChrW(&HE768)
+   Private Const GlyphPause As String = ChrW(&HE769)
+   Private Const GlyphStop As String = ChrW(&HE71A)
+   Private Const GlyphGlobe As String = ChrW(&HE774)     ' Hide Offline
+   Private Const GlyphMonitor As String = ChrW(&HE7F4)   ' Hide Hostname (TVMonitor)
+   Private Const GlyphEthernet As String = ChrW(&HE839)  ' Hide MAC
+   Private Const GlyphShop As String = ChrW(&HE719)      ' Hide Vendor
+   Private Const GlyphSun As String = ChrW(&HE706)
+   Private Const GlyphMoon As String = ChrW(&HE708)
+
+   ' Theme switch (right side of the toolbar)
+   Private WithEvents tsBtnTheme As ToolStripButton
 
    ' Load/Save settings
    Private cfg As New AppSettings()
@@ -64,6 +78,7 @@ Public Class frmNetScan
       MyBase.WndProc(m)
       If m.Msg = WM_SYSCOMMAND Then
          If CUInt(m.WParam) = SYSMENU_ABOUT_ID Then
+            ApplyTheme(frmAbout) ' the theme may have changed since it was last shown
             frmAbout.ShowDialog()
          End If
       End If
@@ -161,6 +176,7 @@ Public Class frmNetScan
             item.Tag = IPToDWORD(currentIP)
          Next
       Next
+      ApplyRowColors(lvDevices)
 
       ' Prepare a list of items to process (checked items)
       Dim itemsToProcess As New List(Of ListViewItem)()
@@ -226,7 +242,10 @@ Public Class frmNetScan
                                                                                              processItem.SubItems(5).Text = pingResult.Ttl.ToString()
                                                                                              processItem.SubItems(6).Text = DetectOSFromTTL(pingResult.Ttl)
                                                                                           Else
-                                                                                             If hideOffline Then lvDevices.Items.Remove(processItem) ' Remove offline devices if needed
+                                                                                             If hideOffline Then
+                                                                                                lvDevices.Items.Remove(processItem) ' Remove offline devices if needed
+                                                                                                ApplyRowColors(lvDevices)           ' keep the stripes in order
+                                                                                             End If
                                                                                           End If
                                                                                        End Sub)
                                                                              End If
@@ -277,15 +296,17 @@ Public Class frmNetScan
    Private Sub frmNetScan_Load(sender As Object, e As EventArgs) Handles MyBase.Load
       Me.Text = appTitle
 
-      ' icon and toolbar images: loaded from the exe / embedded PNGs (no binary resources in the .resx, needed for net48)
+      ' icon: loaded from the exe (no binary resources in the .resx, needed for net48)
       Me.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath)
-      tsBtnScan.Image = frmAbout.LoadImage("Play.png")
-      tsBtnPause.Image = frmAbout.LoadImage("Pause.png")
-      tsBtnStop.Image = frmAbout.LoadImage("Stop.png")
-      tsBtnHideOffline.Image = frmAbout.LoadImage("Online.png")
-      tsBtnHideHostname.Image = frmAbout.LoadImage("Host.png")
-      tsBtnHideMAC.Image = frmAbout.LoadImage("MAC.png")
-      tsBtnHideVendor.Image = frmAbout.LoadImage("Vendor.png")
+
+      ' toolbar glyphs (tooltips come from the form designer)
+      SetGlyph(tsBtnScan, GlyphPlay)
+      SetGlyph(tsBtnPause, GlyphPause)
+      SetGlyph(tsBtnStop, GlyphStop)
+      SetGlyph(tsBtnHideOffline, GlyphGlobe)
+      SetGlyph(tsBtnHideHostname, GlyphMonitor)
+      SetGlyph(tsBtnHideMAC, GlyphEthernet)
+      SetGlyph(tsBtnHideVendor, GlyphShop)
 
       ' build ListView
       lvDevices.View = View.Details
@@ -306,18 +327,28 @@ Public Class frmNetScan
       pbLoad.Location = New Point(3, Me.ClientSize.Height - pbLoad.Height - 5)
       pbLoad.Size = New Size(Me.ClientSize.Width - 10, 20)
       Me.Controls.Add(pbLoad)
-      pbBarColor = pbLoad.BarColor
+      pbBarColor = pbLoad.BarColor ' Color.Empty = theme accent
 
       SetScanState(False)
 
-      ' Load settings
+      ' Load settings (NetScan.json): theme and IP range
+      cfg.LoadSettings()
+
+      ' Theme: saved choice, else the Windows app theme
+      SetTheme(Theme.FromName(cfg.Theme))
+      tsBtnTheme = New ToolStripButton() With {.Alignment = ToolStripItemAlignment.Right}
+      SetGlyph(tsBtnTheme, "")
+      tsBtn.GripStyle = ToolStripGripStyle.Hidden
+      tsBtn.Items.Add(tsBtnTheme)
+      UpdateThemeButton()
+      AddHandler ThemeChanged, AddressOf OnThemeChanged
+      ApplyTheme(Me)
+
+      ' IP range: the saved one (NetScan.json, loaded above with the theme), else the local networks
       Dim exePath = Application.ExecutablePath
-      Dim cfgFile As String = Path.Combine(Path.GetDirectoryName(exePath), Path.GetFileNameWithoutExtension(exePath) & ".cfg")
-      If File.Exists(cfgFile) Then
-         cfg.LoadSettings()
+      If Not String.IsNullOrWhiteSpace(cfg.IPRange) Then
          txtBoxIPRange.Text = cfg.IPRange
       Else
-         'txtBoxIPRange.Text = IPToRange(GetLocalIP())
          ScanLocalIP()
       End If
 
@@ -335,6 +366,40 @@ Public Class frmNetScan
       If Not System.IO.Directory.Exists(presetsDir) Then System.IO.Directory.CreateDirectory(presetsDir)
 
 
+   End Sub
+
+   '-----------------------------------------------------------------------------------------------
+   ' Theme
+   ''' <summary>Show a Segoe MDL2 glyph on a toolbar button. ToolTipText is left as set in the designer.</summary>
+   Private Sub SetGlyph(btn As ToolStripButton, glyph As String)
+      If String.IsNullOrEmpty(btn.AccessibleName) Then btn.AccessibleName = btn.Text ' "Scan", "Hide MAC", ... for screen readers
+      btn.DisplayStyle = ToolStripItemDisplayStyle.Text
+      btn.Font = GlyphFont(14)
+      btn.Text = glyph
+      btn.AutoSize = False
+      btn.Size = New Size(36, 37)
+   End Sub
+
+   Private Sub UpdateThemeButton()
+      Dim isDark As Boolean = CurrentTheme.IsDark
+      tsBtnTheme.Text = If(isDark, GlyphSun, GlyphMoon) ' shows the theme it switches to
+      tsBtnTheme.ToolTipText = If(isDark, "Switch to light theme", "Switch to dark theme")
+      tsBtnTheme.AccessibleName = tsBtnTheme.ToolTipText
+   End Sub
+
+   Private Sub tsBtnTheme_Click(sender As Object, e As EventArgs) Handles tsBtnTheme.Click
+      Dim newTheme As Theme = If(CurrentTheme.IsDark, Theme.Light, Theme.Dark)
+      cfg.Theme = newTheme.Name ' saved with the other settings on close
+      SetTheme(newTheme)
+   End Sub
+
+   Private Sub OnThemeChanged(sender As Object, e As EventArgs)
+      UpdateThemeButton()
+      ApplyTheme(Me)
+   End Sub
+
+   Private Sub frmNetScan_FormClosed(sender As Object, e As FormClosedEventArgs) Handles MyBase.FormClosed
+      RemoveHandler ThemeChanged, AddressOf OnThemeChanged
    End Sub
 
    '-----------------------------------------------------------------------------------------------

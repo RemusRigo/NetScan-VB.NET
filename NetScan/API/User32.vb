@@ -105,6 +105,10 @@ Namespace API
       Public Function GetClientRect(hWnd As IntPtr, ByRef lpRect As RECT) As <MarshalAs(UnmanagedType.Bool)> Boolean
       End Function
 
+      <DllImport("user32.dll")>
+      Public Function InvalidateRect(hWnd As IntPtr, lpRect As IntPtr, bErase As Boolean) As Boolean
+      End Function
+
       <DllImport("kernel32.dll", SetLastError:=True, CharSet:=CharSet.Auto)>
       Public Function GetCurrentThreadId() As Integer
       End Function

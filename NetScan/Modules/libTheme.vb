@@ -1,0 +1,312 @@
+'--------------------------------------------------------------------------------------------------
+' libTheme: current theme, applying it to forms and controls, drawing helpers
+'    © 2026 Remus Rigo
+'       v1.0.20261210
+'--------------------------------------------------------------------------------------------------
+
+Imports System.Drawing.Drawing2D
+Imports Microsoft.Win32
+Imports NetScan.API
+
+Public Module libTheme
+
+   Private Const PersonalizeKey As String = "HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+
+   Private _current As Theme
+   Private ReadOnly glyphFonts As New Dictionary(Of Single, Font)
+   Private ReadOnly toolStripRenderer As New ThemedToolStripRenderer()
+   Private ReadOnly themedListViews As New HashSet(Of ListView)
+   Private ReadOnly themedGroupBoxes As New HashSet(Of GroupBox)
+   Private ReadOnly headerFillers As New Dictionary(Of ListView, HeaderFiller)
+
+   Public Event ThemeChanged As EventHandler
+
+   '-----------------------------------------------------------------------------------------------
+   ' Current theme: set by SetTheme, else the Windows app theme
+   Public ReadOnly Property CurrentTheme As Theme
+      Get
+         If _current Is Nothing Then _current = WindowsTheme()
+         Return _current
+      End Get
+   End Property
+
+   ''' <summary>The Windows "app mode" setting (Settings > Personalization > Colors).</summary>
+   Public Function WindowsTheme() As Theme
+      Dim value As Object = Registry.GetValue(PersonalizeKey, "AppsUseLightTheme", Nothing)
+      If TypeOf value Is Integer AndAlso CInt(value) = 0 Then Return Theme.Dark
+      Return Theme.Light
+   End Function
+
+   Public Sub SetTheme(newTheme As Theme)
+      If newTheme Is Nothing OrElse newTheme Is _current Then Exit Sub
+      _current = newTheme
+      RaiseEvent ThemeChanged(Nothing, EventArgs.Empty)
+   End Sub
+
+   '-----------------------------------------------------------------------------------------------
+   ' Apply the current theme to a control and all its children
+   Public Sub ApplyTheme(root As Control)
+      Dim t As Theme = CurrentTheme
+
+      Select Case True
+         Case TypeOf root Is Form
+            Dim frm As Form = DirectCast(root, Form)
+            frm.BackColor = t.Background
+            frm.ForeColor = t.Text
+            If frm.TopLevel AndAlso frm.IsHandleCreated Then SetTitleBar(frm, t)
+
+         Case TypeOf root Is rrProgressBar
+            root.Invalidate() ' paints itself from CurrentTheme
+
+         Case TypeOf root Is ListView
+            ThemeListView(DirectCast(root, ListView), t)
+
+         Case TypeOf root Is TextBoxBase
+            root.BackColor = t.Card
+            root.ForeColor = t.Text
+            If TypeOf root Is TextBox Then DirectCast(root, TextBox).BorderStyle = BorderStyle.None
+            If root.IsHandleCreated Then SetWindowTheme(root.Handle, If(t.IsDark, "DarkMode_Explorer", "Explorer"), Nothing) ' scrollbars
+            If root.ContextMenuStrip IsNot Nothing Then root.ContextMenuStrip.Renderer = toolStripRenderer
+
+         Case TypeOf root Is Button
+            Dim btn As Button = DirectCast(root, Button)
+            btn.FlatStyle = FlatStyle.Flat
+            btn.FlatAppearance.BorderSize = 0
+            btn.FlatAppearance.MouseOverBackColor = Blend(t.Accent, t.Background, 0.85)
+            btn.FlatAppearance.MouseDownBackColor = Blend(t.Accent, t.Background, 0.7)
+            btn.BackColor = t.Accent
+            btn.ForeColor = t.AccentText
+            btn.Cursor = Cursors.Hand
+
+         Case TypeOf root Is ToolStrip
+            Dim ts As ToolStrip = DirectCast(root, ToolStrip)
+            ts.Renderer = toolStripRenderer
+            ts.BackColor = t.Navigation
+            ts.ForeColor = t.Text
+            ts.Invalidate()
+
+         Case TypeOf root Is GroupBox
+            root.ForeColor = t.Text
+            If themedGroupBoxes.Add(DirectCast(root, GroupBox)) Then
+               AddHandler root.Paint, AddressOf GroupBox_Paint
+               AddHandler root.Disposed, Sub(sender, e) themedGroupBoxes.Remove(DirectCast(sender, GroupBox))
+            End If
+            root.Invalidate()
+
+         Case TypeOf root Is LinkLabel
+            Dim lnk As LinkLabel = DirectCast(root, LinkLabel)
+            lnk.ForeColor = t.Text
+            lnk.LinkColor = t.Accent
+            lnk.ActiveLinkColor = t.Accent
+            lnk.VisitedLinkColor = t.Accent
+
+         Case TypeOf root Is Label
+            root.ForeColor = t.Text
+      End Select
+
+      If root.ContextMenuStrip IsNot Nothing Then root.ContextMenuStrip.Renderer = toolStripRenderer
+
+      For Each child As Control In root.Controls
+         ApplyTheme(child)
+      Next
+   End Sub
+
+   Private Sub SetTitleBar(frm As Form, t As Theme)
+      Dim dark As Integer = If(t.IsDark, 1, 0)
+      If DwmSetWindowAttribute(frm.Handle, DWMWA_USE_IMMERSIVE_DARK_MODE, dark, 4) <> 0 Then
+         DwmSetWindowAttribute(frm.Handle, DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1, dark, 4)
+      End If
+
+      Dim caption As Integer = ColorTranslator.ToWin32(t.Navigation)
+      Dim text As Integer = ColorTranslator.ToWin32(t.Text)
+      DwmSetWindowAttribute(frm.Handle, DWMWA_CAPTION_COLOR, caption, 4) ' ignored before Windows 11
+      DwmSetWindowAttribute(frm.Handle, DWMWA_TEXT_COLOR, text, 4)
+   End Sub
+
+   '-----------------------------------------------------------------------------------------------
+   ' ListView: theme colors, dark scrollbars, alternate row colors, and column headers drawn in the
+   ' theme colors (the native header keeps black text in dark mode, so the headers are owner-drawn)
+   Private Sub ThemeListView(lv As ListView, t As Theme)
+      lv.BackColor = t.Card
+      lv.ForeColor = t.Text
+      lv.BorderStyle = BorderStyle.None
+
+      If themedListViews.Add(lv) Then
+         lv.OwnerDraw = True
+         AddHandler lv.DrawColumnHeader, AddressOf ListView_DrawColumnHeader
+         AddHandler lv.DrawItem, AddressOf ListView_DrawItem
+         AddHandler lv.DrawSubItem, AddressOf ListView_DrawSubItem
+         AddHandler lv.Disposed, Sub(sender, e)
+                                    themedListViews.Remove(DirectCast(sender, ListView))
+                                    headerFillers.Remove(DirectCast(sender, ListView))
+                                 End Sub
+      End If
+
+      If lv.IsHandleCreated Then
+         ' list body: the ItemsView and Explorer themes draw vertical column lines down the whole list;
+         ' DarkMode_CFD (dark scrollbars) and the default theme (Nothing) do not
+         SetWindowTheme(lv.Handle, If(t.IsDark, "DarkMode_CFD", Nothing), Nothing)
+         ' header: themed for hover/drag; the empty area right of the last column is painted by HeaderFiller
+         Dim header As IntPtr = SendMessage(lv.Handle, LVM_GETHEADER, IntPtr.Zero, IntPtr.Zero)
+         If header <> IntPtr.Zero Then
+            SetWindowTheme(header, If(t.IsDark, "DarkMode_ItemsView", "ItemsView"), Nothing)
+            Dim filler As HeaderFiller = Nothing
+            If Not headerFillers.TryGetValue(lv, filler) OrElse filler.Handle <> header Then
+               headerFillers(lv) = New HeaderFiller(lv, header) ' new header after a handle re-creation
+            End If
+            InvalidateRect(header, IntPtr.Zero, True)
+         End If
+      End If
+      If lv.ContextMenuStrip IsNot Nothing Then lv.ContextMenuStrip.Renderer = toolStripRenderer
+      ApplyRowColors(lv)
+      lv.Invalidate()
+   End Sub
+
+   ''' <summary>
+   ''' Alternate row colors (Card / CardAlt). Call again after adding or removing items, so the stripes stay in order.
+   ''' </summary>
+   Public Sub ApplyRowColors(lv As ListView)
+      Dim t As Theme = CurrentTheme
+      For i As Integer = 0 To lv.Items.Count - 1
+         Dim c As Color = If(i Mod 2 = 0, t.Card, t.CardAlt)
+         If lv.Items(i).BackColor <> c Then lv.Items(i).BackColor = c ' only repaint rows that change
+      Next
+   End Sub
+
+   Private Sub ListView_DrawColumnHeader(sender As Object, e As DrawListViewColumnHeaderEventArgs)
+      Dim t As Theme = CurrentTheme
+      Dim lv As ListView = DirectCast(sender, ListView)
+      Dim g As Graphics = e.Graphics
+      Dim r As Rectangle = e.Bounds
+      If r.Width <= 0 Then Exit Sub ' hidden column (width 0)
+
+      Using bg As New SolidBrush(t.Card)
+         g.FillRectangle(bg, r)
+      End Using
+      Using pen As New Pen(t.CardBorder)
+         g.DrawLine(pen, r.Left, r.Bottom - 1, r.Right, r.Bottom - 1)          ' bottom line
+         g.DrawLine(pen, r.Right - 1, r.Top + 4, r.Right - 1, r.Bottom - 6)   ' column divider
+      End Using
+
+      Dim textRect As New Rectangle(r.X + 6, r.Y, r.Width - 12, r.Height)
+      Dim flags As TextFormatFlags = TextFormatFlags.VerticalCenter Or TextFormatFlags.EndEllipsis Or TextFormatFlags.NoPrefix
+      Select Case e.Header.TextAlign
+         Case HorizontalAlignment.Center : flags = flags Or TextFormatFlags.HorizontalCenter
+         Case HorizontalAlignment.Right : flags = flags Or TextFormatFlags.Right
+      End Select
+      TextRenderer.DrawText(g, e.Header.Text, lv.Font, textRect, t.TextSecondary, flags)
+   End Sub
+
+   ''' <summary>
+   ''' Paints the empty header area right of the last column in the theme card color. The native header
+   ''' draws it after the owner-drawn columns (darker than the list in dark mode), so this paints over it
+   ''' after every WM_PAINT. Releases itself when the header window is destroyed.
+   ''' </summary>
+   Private NotInheritable Class HeaderFiller
+      Inherits NativeWindow
+
+      Private Const HDM_GETITEMRECT As UInteger = &H1207 ' HDM_FIRST + 7
+      Private ReadOnly lv As ListView
+
+      Public Sub New(lv As ListView, header As IntPtr)
+         Me.lv = lv
+         AssignHandle(header)
+      End Sub
+
+      Protected Overrides Sub WndProc(ByRef m As Message)
+         MyBase.WndProc(m)
+         If m.Msg = WM_PAINT Then PaintFiller()
+      End Sub
+
+      Private Sub PaintFiller()
+         Dim client As RECT
+         If Not GetClientRect(Handle, client) Then Exit Sub
+
+         Dim left As Integer = 0
+         If lv.Columns.Count > 0 Then
+            Dim last As RECT ' columns are not reordered in NetScan, so the last index is the rightmost column
+            SendMessage(Handle, HDM_GETITEMRECT, New IntPtr(lv.Columns.Count - 1), last)
+            left = last.Right
+         End If
+         If left >= client.Right Then Exit Sub
+
+         Dim t As Theme = CurrentTheme
+         Using g As Graphics = Graphics.FromHwnd(Handle), bg As New SolidBrush(t.Card), pen As New Pen(t.CardBorder)
+            g.FillRectangle(bg, left, 0, client.Right - left, client.Bottom)
+            g.DrawLine(pen, left, client.Bottom - 1, client.Right, client.Bottom - 1) ' bottom line, like the columns
+         End Using
+      End Sub
+   End Class
+
+   Private Sub ListView_DrawItem(sender As Object, e As DrawListViewItemEventArgs)
+      e.DrawDefault = True
+   End Sub
+
+   Private Sub ListView_DrawSubItem(sender As Object, e As DrawListViewSubItemEventArgs)
+      e.DrawDefault = True
+   End Sub
+
+   '-----------------------------------------------------------------------------------------------
+   ' GroupBox: paint over the native frame (always drawn in the system color) with a themed one
+   Private Sub GroupBox_Paint(sender As Object, e As PaintEventArgs)
+      Dim t As Theme = CurrentTheme
+      Dim grp As GroupBox = DirectCast(sender, GroupBox)
+      Dim g As Graphics = e.Graphics
+      g.Clear(grp.BackColor)
+
+      Dim textSize As Size = TextRenderer.MeasureText(g, grp.Text, grp.Font, Size.Empty, TextFormatFlags.NoPadding)
+      Dim top As Integer = textSize.Height \ 2
+      g.SmoothingMode = SmoothingMode.AntiAlias
+      Using path As GraphicsPath = RoundedRect(New RectangleF(0.5F, top + 0.5F, grp.Width - 1, grp.Height - top - 1), 4), pen As New Pen(t.CardBorder)
+         g.DrawPath(pen, path)
+      End Using
+
+      If grp.Text.Length > 0 Then
+         Dim textRect As New Rectangle(6, 0, textSize.Width + 4, textSize.Height)
+         Using bg As New SolidBrush(grp.BackColor)
+            g.FillRectangle(bg, textRect)
+         End Using
+         TextRenderer.DrawText(g, grp.Text, grp.Font, textRect, t.Text, TextFormatFlags.HorizontalCenter Or TextFormatFlags.Top Or TextFormatFlags.NoPrefix)
+      End If
+   End Sub
+
+   '-----------------------------------------------------------------------------------------------
+   ' Drawing helpers
+
+   ''' <summary>Segoe MDL2 Assets icon font (Windows 10 and 11), cached per size.</summary>
+   Public Function GlyphFont(size As Single) As Font
+      Dim f As Font = Nothing
+      If Not glyphFonts.TryGetValue(size, f) Then
+         f = New Font("Segoe MDL2 Assets", size, FontStyle.Regular, GraphicsUnit.Point)
+         glyphFonts(size) = f
+      End If
+      Return f
+   End Function
+
+   Public Function RoundedRect(r As RectangleF, radius As Single) As GraphicsPath
+      Dim path As New GraphicsPath()
+      Dim d As Single = Math.Min(radius * 2, Math.Min(r.Width, r.Height))
+      If d <= 0 Then
+         path.AddRectangle(r)
+         Return path
+      End If
+      path.AddArc(r.X, r.Y, d, d, 180, 90)
+      path.AddArc(r.Right - d, r.Y, d, d, 270, 90)
+      path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90)
+      path.AddArc(r.X, r.Bottom - d, d, d, 90, 90)
+      path.CloseFigure()
+      Return path
+   End Function
+
+   Public Sub FillRounded(g As Graphics, color As Color, r As RectangleF, radius As Single)
+      Using path As GraphicsPath = RoundedRect(r, radius), brush As New SolidBrush(color)
+         g.FillPath(brush, path)
+      End Using
+   End Sub
+
+   ''' <summary>Mix two colors: amount 1 = all of a, 0 = all of b.</summary>
+   Public Function Blend(a As Color, b As Color, amount As Double) As Color
+      Return Color.FromArgb(CInt(a.R * amount + b.R * (1 - amount)), CInt(a.G * amount + b.G * (1 - amount)), CInt(a.B * amount + b.B * (1 - amount)))
+   End Function
+
+End Module
