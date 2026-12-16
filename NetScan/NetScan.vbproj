@@ -20,35 +20,31 @@
       <IntermediateOutputPath>obj\$(Configuration)\$(TfmName) $(Platform)\</IntermediateOutputPath>
    </PropertyGroup>
 
-<!-- .NET Framework 4.8: framework assemblies that .NET 8/10 include by default -->
-<ItemGroup Condition="'$(TargetFramework)' == 'net48'">
-   <Reference Include="System.Net.Http" />
-   <Reference Include="System.Web.Extensions" />   <!-- JavaScriptSerializer, used by AppSettings instead of System.Text.Json -->
-</ItemGroup>
+   <!-- .NET Framework 4.8: framework assemblies that .NET 8/10 include by default -->
+   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+      <Reference Include="System.Net.Http" />
+      <Reference Include="System.Web.Extensions" />   <!-- JavaScriptSerializer, used by AppSettings instead of System.Text.Json -->
+   </ItemGroup>
 
-<PropertyGroup Condition="'$(Platform)' == 'x86' Or '$(Platform)' == 'x64'">
-   <PlatformTarget>$(Platform)</PlatformTarget>
-</PropertyGroup>
+   <PropertyGroup Condition="'$(Platform)' == 'x86' Or '$(Platform)' == 'x64'">
+      <PlatformTarget>$(Platform)</PlatformTarget>
+   </PropertyGroup>
 
-<ItemGroup>
-   <EmbeddedResource Include="Res\PayPal.png" LogicalName="PayPal.png" />
-   <EmbeddedResource Include="Res\Revolut.png" LogicalName="Revolut.png" />
-</ItemGroup>
-
+   <ItemGroup>
+      <EmbeddedResource Include="Res\PayPal.png" LogicalName="PayPal.png" />
+      <EmbeddedResource Include="Res\Revolut.png" LogicalName="Revolut.png" />
+      <EmbeddedResource Include="Res\oui.csv" />
+   </ItemGroup>
 
 <ItemGroup>
   <Content Include="Res\Radar.ico" />
 </ItemGroup>
 
-<ItemGroup>
-  <EmbeddedResource Include="Res\oui.csv" />
-</ItemGroup>
-
-    <ItemGroup>
-    <Import Include="System.Data" />
-    <Import Include="System.Drawing" />
-    <Import Include="System.Windows.Forms" />
-  </ItemGroup>
+   <ItemGroup>
+      <Import Include="System.Data" />
+      <Import Include="System.Drawing" />
+      <Import Include="System.Windows.Forms" />
+   </ItemGroup>
 
   <ItemGroup>
     <Compile Update="My Project\Application.Designer.vb">
