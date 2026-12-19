@@ -25,6 +25,8 @@ Partial Class frmNetScan
       components = New ComponentModel.Container()
       tsBtn = New ToolStrip()
       tsBtnScan = New ToolStripButton()
+      tsBtnPause = New ToolStripButton()
+      tsBtnStop = New ToolStripButton()
       tsBtnSep1 = New ToolStripSeparator()
       tsBtnHideOffline = New ToolStripButton()
       tsBtnHideHostname = New ToolStripButton()
@@ -39,8 +41,7 @@ Partial Class frmNetScan
       contextMnuIP_SaveAsPreset = New ToolStripMenuItem()
       contextMnuIP_LoadPreset = New ToolStripMenuItem()
       lvDevices = New ListView()
-      tsBtnPause = New ToolStripButton()
-      tsBtnStop = New ToolStripButton()
+      tsTxtBoxSearch = New ToolStripTextBox()
       tsBtn.SuspendLayout()
       CType(scNetScan, ComponentModel.ISupportInitialize).BeginInit()
       scNetScan.Panel1.SuspendLayout()
@@ -54,7 +55,7 @@ Partial Class frmNetScan
       ' 
       tsBtn.AutoSize = False
       tsBtn.ImageScalingSize = New Size(32, 32)
-      tsBtn.Items.AddRange(New ToolStripItem() {tsBtnScan, tsBtnPause, tsBtnStop, tsBtnSep1, tsBtnHideOffline, tsBtnHideHostname, tsBtnHideMAC, tsBtnHideVendor, tsBtnSep2})
+      tsBtn.Items.AddRange(New ToolStripItem() {tsBtnScan, tsBtnPause, tsBtnStop, tsBtnSep1, tsBtnHideOffline, tsBtnHideHostname, tsBtnHideMAC, tsBtnHideVendor, tsBtnSep2, tsTxtBoxSearch})
       tsBtn.Location = New Point(0, 0)
       tsBtn.Name = "tsBtn"
       tsBtn.Size = New Size(1008, 40)
@@ -64,9 +65,26 @@ Partial Class frmNetScan
       ' 
       tsBtnScan.DisplayStyle = ToolStripItemDisplayStyle.Text
       tsBtnScan.Name = "tsBtnScan"
+      tsBtnScan.Size = New Size(36, 37)
       tsBtnScan.Text = "Scan"
       tsBtnScan.ToolTipText = "Scan Range"
-      '
+      ' 
+      ' tsBtnPause
+      ' 
+      tsBtnPause.DisplayStyle = ToolStripItemDisplayStyle.Text
+      tsBtnPause.Name = "tsBtnPause"
+      tsBtnPause.Size = New Size(42, 37)
+      tsBtnPause.Text = "Pause"
+      tsBtnPause.ToolTipText = "Pause / Resume scan"
+      ' 
+      ' tsBtnStop
+      ' 
+      tsBtnStop.DisplayStyle = ToolStripItemDisplayStyle.Text
+      tsBtnStop.Name = "tsBtnStop"
+      tsBtnStop.Size = New Size(35, 37)
+      tsBtnStop.Text = "Stop"
+      tsBtnStop.ToolTipText = "Stop scan"
+      ' 
       ' tsBtnSep1
       ' 
       tsBtnSep1.Name = "tsBtnSep1"
@@ -77,6 +95,7 @@ Partial Class frmNetScan
       tsBtnHideOffline.CheckOnClick = True
       tsBtnHideOffline.DisplayStyle = ToolStripItemDisplayStyle.Text
       tsBtnHideOffline.Name = "tsBtnHideOffline"
+      tsBtnHideOffline.Size = New Size(75, 37)
       tsBtnHideOffline.Text = "Hide Offline"
       tsBtnHideOffline.ToolTipText = "Hide offline IP's"
       ' 
@@ -85,6 +104,7 @@ Partial Class frmNetScan
       tsBtnHideHostname.CheckOnClick = True
       tsBtnHideHostname.DisplayStyle = ToolStripItemDisplayStyle.Text
       tsBtnHideHostname.Name = "tsBtnHideHostname"
+      tsBtnHideHostname.Size = New Size(94, 37)
       tsBtnHideHostname.Text = "Hide Hostname"
       tsBtnHideHostname.ToolTipText = "Hide the Hostname column"
       ' 
@@ -93,6 +113,7 @@ Partial Class frmNetScan
       tsBtnHideMAC.CheckOnClick = True
       tsBtnHideMAC.DisplayStyle = ToolStripItemDisplayStyle.Text
       tsBtnHideMAC.Name = "tsBtnHideMAC"
+      tsBtnHideMAC.Size = New Size(66, 37)
       tsBtnHideMAC.Text = "Hide MAC"
       tsBtnHideMAC.ToolTipText = "Hide the MAC Address column"
       ' 
@@ -101,6 +122,7 @@ Partial Class frmNetScan
       tsBtnHideVendor.CheckOnClick = True
       tsBtnHideVendor.DisplayStyle = ToolStripItemDisplayStyle.Text
       tsBtnHideVendor.Name = "tsBtnHideVendor"
+      tsBtnHideVendor.Size = New Size(76, 37)
       tsBtnHideVendor.Text = "Hide Vendor"
       tsBtnHideVendor.ToolTipText = "Hide the Vendor column"
       ' 
@@ -184,20 +206,11 @@ Partial Class frmNetScan
       lvDevices.TabIndex = 0
       lvDevices.UseCompatibleStateImageBehavior = False
       ' 
-      ' tsBtnPause
+      ' tsTxtBoxSearch
       ' 
-      tsBtnPause.DisplayStyle = ToolStripItemDisplayStyle.Text
-      tsBtnPause.Name = "tsBtnPause"
-      tsBtnPause.Text = "Pause"
-      tsBtnPause.ToolTipText = "Pause / Resume scan"
-      '
-      ' tsBtnStop
+      tsTxtBoxSearch.Name = "tsTxtBoxSearch"
+      tsTxtBoxSearch.Size = New Size(200, 40)
       ' 
-      tsBtnStop.DisplayStyle = ToolStripItemDisplayStyle.Text
-      tsBtnStop.Name = "tsBtnStop"
-      tsBtnStop.Text = "Stop"
-      tsBtnStop.ToolTipText = "Stop scan"
-      '
       ' frmNetScan
       ' 
       AutoScaleDimensions = New SizeF(7F, 15F)
@@ -239,5 +252,6 @@ Partial Class frmNetScan
    Friend WithEvents txtBoxIPRange As TextBox
    Friend WithEvents tsBtnPause As ToolStripButton
    Friend WithEvents tsBtnStop As ToolStripButton
+   Friend WithEvents tsTxtBoxSearch As ToolStripTextBox
 
 End Class

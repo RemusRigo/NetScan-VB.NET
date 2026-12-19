@@ -183,6 +183,11 @@ Namespace API
       Public Function SendMessage(hWnd As IntPtr, Msg As UInteger, wParam As IntPtr, ByRef lParam As RECT) As IntPtr
       End Function
 
+      ' Def 3 (string lParam, e.g. EM_SETCUEBANNER)
+      <DllImport("user32.dll", SetLastError:=True, CharSet:=CharSet.Unicode)>
+      Public Function SendMessage(hWnd As IntPtr, Msg As UInteger, wParam As IntPtr, lParam As String) As IntPtr
+      End Function
+
       <DllImport("user32.dll", SetLastError:=True, CharSet:=CharSet.Auto)>
       Public Function SetLayeredWindowAttributes(hWnd As IntPtr, crKey As UInteger, bAlpha As Byte, dwFlags As UInteger) As Boolean
       End Function

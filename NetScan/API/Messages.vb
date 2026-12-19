@@ -10,6 +10,10 @@ Namespace API
    Module Messages
 
       '--------------------------------------------------------------------------------------------------
+      ' Edit control messages
+      Public Const EM_SETCUEBANNER As UInteger = &H1501 ' placeholder text (wParam 1 = keep while focused)
+
+      '--------------------------------------------------------------------------------------------------
       ' ListView Hit Test codes
       Public Const LVHT_NOWHERE As Integer = &H1
       Public Const LVHT_ONITEMICON As Integer = &H2

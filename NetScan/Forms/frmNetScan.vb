@@ -55,6 +55,13 @@ Public Class frmNetScan
    Private pbBarColor As Color
    Private ReadOnly pbPausedColor As Color = Color.FromArgb(255, 185, 0)
 
+   ' Search: every scanned item lives here; lvDevices shows only the ones matching tsTxtBoxSearch
+   Private ReadOnly allItems As New List(Of ListViewItem)()
+
+   ' Column filters: one TextBox per column, in lvDevices' header below the column titles
+   Private filterRow As ListViewFilterRow
+   Private ReadOnly filterTips As New ToolTip()
+
    Private Structure ParsedRange
       Public BaseIP As String ' 192.168.0.
       Public MinIP As Integer ' from 1
@@ -159,13 +166,14 @@ Public Class frmNetScan
       isScanning = True
       appExit = False
 
-      lvDevices.Items.Clear()
+      allItems.Clear()
 
       ' Populate ListView with all IPs in the specified ranges
       For Each r In ranges
          For index As Integer = r.MinIP To r.MaxIP
             Dim currentIP = r.BaseIP & "." & index.ToString()
-            Dim item = lvDevices.Items.Add("Pending")
+            Dim item As New ListViewItem("Pending")
+            allItems.Add(item)
             item.SubItems.Add(currentIP)
             item.SubItems.Add("") ' Host Name
             item.SubItems.Add("") ' MAC Address
@@ -176,11 +184,11 @@ Public Class frmNetScan
             item.Tag = IPToDWORD(currentIP)
          Next
       Next
-      ApplyRowColors(lvDevices)
+      ApplySearchFilter() ' fills lvDevices (and sets the row colors)
 
       ' Prepare a list of items to process (checked items)
       Dim itemsToProcess As New List(Of ListViewItem)()
-      For Each item As ListViewItem In lvDevices.Items
+      For Each item As ListViewItem In allItems
          If item.Checked Then
             itemsToProcess.Add(item)
          End If
@@ -243,10 +251,13 @@ Public Class frmNetScan
                                                                                              processItem.SubItems(6).Text = DetectOSFromTTL(pingResult.Ttl)
                                                                                           Else
                                                                                              If hideOffline Then
-                                                                                                lvDevices.Items.Remove(processItem) ' Remove offline devices if needed
+                                                                                                allItems.Remove(processItem)        ' Remove offline devices if needed
+                                                                                                lvDevices.Items.Remove(processItem)
                                                                                                 ApplyRowColors(lvDevices)           ' keep the stripes in order
+                                                                                                Return
                                                                                              End If
                                                                                           End If
+                                                                                          RefreshSearchMatch(processItem) ' new text may (un)match the search
                                                                                        End Sub)
                                                                              End If
 
@@ -264,9 +275,10 @@ Public Class frmNetScan
                                      isScanning = False
                                      If appExit Then Return
                                      If wasStopped Then
-                                        For Each item As ListViewItem In lvDevices.Items
+                                        For Each item As ListViewItem In allItems
                                            If item.Text = "Pending" Then item.Text = "Skipped"
                                         Next
+                                        ApplySearchFilter() ' "Pending"/"Skipped" may be searched for
                                         Me.Text = $"{appTitle}: Scan stopped ({completedCount}/{itemsToProcess.Count})"
                                      Else
                                         pbLoad.Value = pbLoad.Maximum
@@ -319,6 +331,9 @@ Public Class frmNetScan
       lvDevices.Columns.Add("Vendor", 225, HorizontalAlignment.Left)
       lvDevices.Columns.Add("TTL", 35, HorizontalAlignment.Left)
       lvDevices.Columns.Add("Type", 160, HorizontalAlignment.Left)
+      ' column filters (after the columns, before ApplyTheme so the boxes get themed with the form)
+      filterRow = New ListViewFilterRow(lvDevices, filterTips)
+      AddHandler filterRow.FilterChanged, Sub() ApplySearchFilter()
 
       ' build ProgressBar
       pbLoad = New rrProgressBar()
@@ -330,6 +345,11 @@ Public Class frmNetScan
       pbBarColor = pbLoad.BarColor ' Color.Empty = theme accent
 
       SetScanState(False)
+
+      ' search box: placeholder text (TextBox.PlaceholderText does not exist on net48)
+      tsTxtBoxSearch.ToolTipText = "Search all columns (Esc to clear)"
+      tsTxtBoxSearch.AccessibleName = "Search devices"
+      SetCueBanner(tsTxtBoxSearch.TextBox, "Search...")
 
       ' Load settings (NetScan.json): theme and IP range
       cfg.LoadSettings()
@@ -504,6 +524,97 @@ Public Class frmNetScan
       Else
          lvDevices.Columns(4).Width = 225
       End If
+   End Sub
+
+   '-----------------------------------------------------------------------------------------------
+   ' Search: the toolbar box (any column) AND the column filter boxes (that column), case-insensitive
+
+   ''' <summary>A snapshot of the search box and the column filters.</summary>
+   Private NotInheritable Class SearchFilter
+      Private ReadOnly anyColumn As String
+      Private ReadOnly columns As String() ' columns(i) filters SubItems(i); "" = no filter
+      Public ReadOnly IsEmpty As Boolean
+
+      Public Sub New(anyColumn As String, columns As String())
+         Me.anyColumn = anyColumn
+         Me.columns = columns
+         IsEmpty = anyColumn.Length = 0 AndAlso columns.All(Function(c) c.Length = 0)
+      End Sub
+
+      Private Shared Function Contains(text As String, part As String) As Boolean
+         Return text.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0
+      End Function
+
+      Public Function Matches(item As ListViewItem) As Boolean
+         If IsEmpty Then Return True
+         For i As Integer = 0 To columns.Length - 1
+            If columns(i).Length = 0 Then Continue For
+            If i >= item.SubItems.Count OrElse Not Contains(item.SubItems(i).Text, columns(i)) Then Return False
+         Next
+         If anyColumn.Length = 0 Then Return True
+         For Each subItem As ListViewItem.ListViewSubItem In item.SubItems ' SubItems(0) is the item text (Status)
+            If Contains(subItem.Text, anyColumn) Then Return True
+         Next
+         Return False
+      End Function
+   End Class
+
+   Private Function CurrentFilter() As SearchFilter
+      Dim columns As String() = If(filterRow Is Nothing, Array.Empty(Of String)(),
+                                   filterRow.Boxes.Select(Function(tb) tb.Text.Trim()).ToArray())
+      Return New SearchFilter(tsTxtBoxSearch.Text.Trim(), columns)
+   End Function
+
+   ''' <summary>Rebuild lvDevices from allItems, keeping only the items that match the search and column filters.</summary>
+   Private Sub ApplySearchFilter()
+      Dim filter = CurrentFilter()
+      lvDevices.BeginUpdate()
+      Try
+         lvDevices.Items.Clear()
+         lvDevices.Items.AddRange(allItems.Where(Function(i) filter.Matches(i)).ToArray())
+         ApplyRowColors(lvDevices)
+      Finally
+         lvDevices.EndUpdate()
+      End Try
+   End Sub
+
+   ''' <summary>After a scan updates an item: show or hide it if it now (un)matches the filters.</summary>
+   Private Sub RefreshSearchMatch(item As ListViewItem)
+      Dim filter = CurrentFilter()
+      If filter.IsEmpty Then Return ' no filter: every item is already shown
+      Dim isShown = item.ListView IsNot Nothing
+      Dim shouldShow = filter.Matches(item)
+      If shouldShow = isShown Then Return
+      If shouldShow Then
+         ApplySearchFilter() ' re-insert at its original position
+      Else
+         lvDevices.Items.Remove(item)
+         ApplyRowColors(lvDevices)
+      End If
+   End Sub
+
+   Private Sub tsTxtBoxSearch_TextChanged(sender As Object, e As EventArgs) Handles tsTxtBoxSearch.TextChanged
+      ApplySearchFilter()
+   End Sub
+
+   Private Sub tsTxtBoxSearch_KeyDown(sender As Object, e As KeyEventArgs) Handles tsTxtBoxSearch.KeyDown
+      HandleSearchKeys(tsTxtBoxSearch.TextBox, e)
+   End Sub
+
+   ''' <summary>Esc clears a search/filter box; Enter is swallowed (no beep, filtering is live).</summary>
+   Private Sub HandleSearchKeys(tb As TextBox, e As KeyEventArgs)
+      If e.KeyCode = Keys.Escape OrElse e.KeyCode = Keys.Enter Then
+         If e.KeyCode = Keys.Escape Then tb.Clear()
+         e.Handled = True
+         e.SuppressKeyPress = True
+      End If
+   End Sub
+
+   ''' <summary>Grey placeholder text in an empty TextBox (TextBox.PlaceholderText does not exist on net48).
+   ''' Set again whenever the handle is re-created.</summary>
+   Private Sub SetCueBanner(tb As TextBox, text As String)
+      AddHandler tb.HandleCreated, Sub() SendMessage(tb.Handle, EM_SETCUEBANNER, New IntPtr(1), text)
+      If tb.IsHandleCreated Then SendMessage(tb.Handle, EM_SETCUEBANNER, New IntPtr(1), text)
    End Sub
 
    '-----------------------------------------------------------------------------------------------

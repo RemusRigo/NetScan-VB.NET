@@ -1,5 +1,5 @@
 # NetScan
-NetScan: a network scanner utility
+NetScan: A network scanner utility
 
 ![Screenshot](https://github.com/RemusRigo/NetScan-VB.NET/blob/main/Screenshots/Screenshot.png)
 
@@ -80,7 +80,8 @@ See the [User's Guide](Users%20Guide.md) for downloads, runtimes, installation a
 * 2026-08-02: Add: hide Offline IP's
 * 2026-08-02: Add: show IP status
 * 2026-08-02: Add: scan IP range
-* 2026-08-02: Project started
+* 2026-08-02: Project started [VB.NET]
+* 2026-05-16: Project started [Delphi](https://github.com/RemusRigo/NetScan-Delphi)
 
 
 

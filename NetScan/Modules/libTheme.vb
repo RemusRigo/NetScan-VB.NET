@@ -18,6 +18,7 @@ Public Module libTheme
    Private ReadOnly themedListViews As New HashSet(Of ListView)
    Private ReadOnly themedGroupBoxes As New HashSet(Of GroupBox)
    Private ReadOnly headerFillers As New Dictionary(Of ListView, HeaderFiller)
+   Private ReadOnly headerBands As New Dictionary(Of ListView, Integer) ' filter row height under the titles
 
    Public Event ThemeChanged As EventHandler
 
@@ -139,6 +140,7 @@ Public Module libTheme
          AddHandler lv.Disposed, Sub(sender, e)
                                     themedListViews.Remove(DirectCast(sender, ListView))
                                     headerFillers.Remove(DirectCast(sender, ListView))
+                                    headerBands.Remove(DirectCast(sender, ListView))
                                  End Sub
       End If
 
@@ -173,6 +175,32 @@ Public Module libTheme
       Next
    End Sub
 
+   ''' <summary>
+   ''' Reserve a band of the given height at the bottom of the ListView's header (for a filter row, see
+   ''' ListViewFilterRow): the column titles are drawn above it and the band gets the background color.
+   ''' </summary>
+   Public Sub SetHeaderBand(lv As ListView, height As Integer)
+      headerBands(lv) = Math.Max(0, height)
+      If lv.IsHandleCreated Then
+         Dim header As IntPtr = SendMessage(lv.Handle, LVM_GETHEADER, IntPtr.Zero, IntPtr.Zero)
+         If header <> IntPtr.Zero Then InvalidateRect(header, IntPtr.Zero, True)
+      End If
+   End Sub
+
+   Private Function HeaderBand(lv As ListView) As Integer
+      Dim h As Integer
+      Return If(headerBands.TryGetValue(lv, h), h, 0)
+   End Function
+
+   ''' <summary>Paint the filter band (bottom of the header): background color, line under it.</summary>
+   Private Sub PaintHeaderBand(g As Graphics, t As Theme, left As Integer, right As Integer, bottom As Integer, band As Integer)
+      If band <= 0 Then Exit Sub
+      Using bg As New SolidBrush(t.Background), pen As New Pen(t.CardBorder)
+         g.FillRectangle(bg, left, bottom - band, right - left, band)
+         g.DrawLine(pen, left, bottom - 1, right, bottom - 1)
+      End Using
+   End Sub
+
    Private Sub ListView_DrawColumnHeader(sender As Object, e As DrawListViewColumnHeaderEventArgs)
       Dim t As Theme = CurrentTheme
       Dim lv As ListView = DirectCast(sender, ListView)
@@ -180,15 +208,18 @@ Public Module libTheme
       Dim r As Rectangle = e.Bounds
       If r.Width <= 0 Then Exit Sub ' hidden column (width 0)
 
+      Dim band As Integer = Math.Min(HeaderBand(lv), r.Height)
+      Dim title As New Rectangle(r.X, r.Y, r.Width, r.Height - band) ' titles above the filter band
       Using bg As New SolidBrush(t.Card)
-         g.FillRectangle(bg, r)
+         g.FillRectangle(bg, title)
       End Using
       Using pen As New Pen(t.CardBorder)
-         g.DrawLine(pen, r.Left, r.Bottom - 1, r.Right, r.Bottom - 1)          ' bottom line
-         g.DrawLine(pen, r.Right - 1, r.Top + 4, r.Right - 1, r.Bottom - 6)   ' column divider
+         g.DrawLine(pen, title.Left, title.Bottom - 1, title.Right, title.Bottom - 1)          ' line under the title
+         g.DrawLine(pen, title.Right - 1, title.Top + 4, title.Right - 1, title.Bottom - 6)   ' column divider
       End Using
+      PaintHeaderBand(g, t, r.Left, r.Right, r.Bottom, band)
 
-      Dim textRect As New Rectangle(r.X + 6, r.Y, r.Width - 12, r.Height)
+      Dim textRect As New Rectangle(title.X + 6, title.Y, title.Width - 12, title.Height)
       Dim flags As TextFormatFlags = TextFormatFlags.VerticalCenter Or TextFormatFlags.EndEllipsis Or TextFormatFlags.NoPrefix
       Select Case e.Header.TextAlign
          Case HorizontalAlignment.Center : flags = flags Or TextFormatFlags.HorizontalCenter
@@ -231,9 +262,12 @@ Public Module libTheme
          If left >= client.Right Then Exit Sub
 
          Dim t As Theme = CurrentTheme
+         Dim band As Integer = Math.Min(HeaderBand(lv), client.Bottom)
+         Dim titleBottom As Integer = client.Bottom - band
          Using g As Graphics = Graphics.FromHwnd(Handle), bg As New SolidBrush(t.Card), pen As New Pen(t.CardBorder)
-            g.FillRectangle(bg, left, 0, client.Right - left, client.Bottom)
-            g.DrawLine(pen, left, client.Bottom - 1, client.Right, client.Bottom - 1) ' bottom line, like the columns
+            g.FillRectangle(bg, left, 0, client.Right - left, titleBottom)
+            g.DrawLine(pen, left, titleBottom - 1, client.Right, titleBottom - 1) ' line under the titles, like the columns
+            PaintHeaderBand(g, t, left, client.Right, client.Bottom, band)
          End Using
       End Sub
    End Class
