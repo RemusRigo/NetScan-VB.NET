@@ -17,6 +17,7 @@ Public Module libTheme
    Private ReadOnly toolStripRenderer As New ThemedToolStripRenderer()
    Private ReadOnly themedListViews As New HashSet(Of ListView)
    Private ReadOnly themedGroupBoxes As New HashSet(Of GroupBox)
+   Private ReadOnly themedListBoxes As New HashSet(Of ListBox)
    Private ReadOnly headerFillers As New Dictionary(Of ListView, HeaderFiller)
    Private ReadOnly headerBands As New Dictionary(Of ListView, Integer) ' filter row height under the titles
 
@@ -69,6 +70,19 @@ Public Module libTheme
             If root.IsHandleCreated Then SetWindowTheme(root.Handle, If(t.IsDark, "DarkMode_Explorer", "Explorer"), Nothing) ' scrollbars
             If root.ContextMenuStrip IsNot Nothing Then root.ContextMenuStrip.Renderer = toolStripRenderer
 
+         Case TypeOf root Is ListBox
+            Dim lb As ListBox = DirectCast(root, ListBox)
+            lb.BackColor = t.Card
+            lb.ForeColor = t.Text
+            lb.BorderStyle = BorderStyle.None
+            If themedListBoxes.Add(lb) Then
+               lb.DrawMode = DrawMode.OwnerDrawFixed ' before SetWindowTheme: changing DrawMode re-creates the handle
+               AddHandler lb.DrawItem, AddressOf ListBox_DrawItem
+               AddHandler lb.Disposed, Sub(sender, e) themedListBoxes.Remove(DirectCast(sender, ListBox))
+            End If
+            If lb.IsHandleCreated Then SetWindowTheme(lb.Handle, If(t.IsDark, "DarkMode_Explorer", "Explorer"), Nothing) ' scrollbars
+            lb.Invalidate()
+
          Case TypeOf root Is Button
             Dim btn As Button = DirectCast(root, Button)
             btn.FlatStyle = FlatStyle.Flat
@@ -110,6 +124,23 @@ Public Module libTheme
       For Each child As Control In root.Controls
          ApplyTheme(child)
       Next
+   End Sub
+
+   '-----------------------------------------------------------------------------------------------
+   ' ListBox: items drawn in the theme colors (the native selection is always the system highlight)
+   Private Sub ListBox_DrawItem(sender As Object, e As DrawItemEventArgs)
+      If e.Index < 0 Then Return
+      Dim lb As ListBox = DirectCast(sender, ListBox)
+      Dim t As Theme = CurrentTheme
+      Dim isSelected As Boolean = (e.State And DrawItemState.Selected) = DrawItemState.Selected
+
+      Using b As New SolidBrush(If(isSelected, t.Selected, t.Card))
+         e.Graphics.FillRectangle(b, e.Bounds)
+      End Using
+      Dim r As Rectangle = e.Bounds
+      r.X += 4 : r.Width -= 4 ' small left padding
+      TextRenderer.DrawText(e.Graphics, lb.Items(e.Index).ToString(), lb.Font, r, t.Text,
+                            TextFormatFlags.Left Or TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPrefix)
    End Sub
 
    Private Sub SetTitleBar(frm As Form, t As Theme)

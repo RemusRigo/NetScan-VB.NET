@@ -23,6 +23,7 @@ Public Class frmNetScan
    Private Const GlyphMonitor As String = ChrW(&HE7F4)   ' Hide Hostname (TVMonitor)
    Private Const GlyphEthernet As String = ChrW(&HE839)  ' Hide MAC
    Private Const GlyphShop As String = ChrW(&HE719)      ' Hide Vendor
+   Private Const GlyphSave As String = ChrW(&HE74E)      ' Export
    Private Const GlyphSun As String = ChrW(&HE706)
    Private Const GlyphMoon As String = ChrW(&HE708)
 
@@ -32,6 +33,10 @@ Public Class frmNetScan
    ' Load/Save settings
    Private cfg As New AppSettings()
    Private presetsDir As String = Path.Combine(Application.StartupPath, "Presets")
+   Private snapshotsDir As String = Path.Combine(Application.StartupPath, "Snapshots")
+   Private Const PresetExt As String = "preset"
+   Private Const PresetFilter As String = "Preset Files (*.preset)|*.preset|All Files (*.*)|*.*"
+   Private lastPreset As String ' full path of the last preset loaded or saved (session only)
 
    ' Percent ProgressBar
    Private pbLoad As rrProgressBar
@@ -301,6 +306,7 @@ Public Class frmNetScan
       txtBoxIPRange.ReadOnly = scanning
       contextMnuIP_rescan.Enabled = Not scanning
       contextMnuIP_LoadPreset.Enabled = Not scanning
+      tsBtnExport.Enabled = Not scanning ' a mid-scan export would contain "Pending" rows
    End Sub
 
    '-----------------------------------------------------------------------------------------------
@@ -319,6 +325,8 @@ Public Class frmNetScan
       SetGlyph(tsBtnHideHostname, GlyphMonitor)
       SetGlyph(tsBtnHideMAC, GlyphEthernet)
       SetGlyph(tsBtnHideVendor, GlyphShop)
+      tsBtnExport.ToolTipText = "Export the shown devices to a .csv file"
+      SetGlyph(tsBtnExport, GlyphSave)
 
       ' build ListView
       lvDevices.View = View.Details
@@ -527,6 +535,58 @@ Public Class frmNetScan
    End Sub
 
    '-----------------------------------------------------------------------------------------------
+   ' tsBtnExport: OnClick (export the devices shown in lvDevices to <app folder>\Snapshots)
+   Private Sub tsBtnExport_Click(sender As Object, e As EventArgs) Handles tsBtnExport.Click
+      If lvDevices.Items.Count = 0 Then
+         MessageBox.Show(Me, "There are no devices to export.", appTitle, MessageBoxButtons.OK, MessageBoxIcon.Information)
+         Exit Sub
+      End If
+
+      Try
+         Directory.CreateDirectory(snapshotsDir) ' does nothing if it already exists
+         Using dlgSave As New SaveFileDialog()
+            dlgSave.Title = "Export Devices"
+            dlgSave.Filter = "CSV Files (*.csv)|*.csv|All Files (*.*)|*.*"
+            dlgSave.DefaultExt = "csv"
+            dlgSave.InitialDirectory = snapshotsDir
+            dlgSave.FileName = $"NetScan {DateTime.Now:yyyy-MM-dd HHmm}"
+            dlgSave.RestoreDirectory = True
+            If dlgSave.ShowDialog(Me) <> DialogResult.OK Then Exit Sub
+            ExportToCsv(dlgSave.FileName)
+         End Using
+         Me.Text = $"{appTitle}: {lvDevices.Items.Count} devices exported"
+      Catch ex As Exception
+         MessageBox.Show(Me, "Error exporting devices: " & ex.Message, appTitle, MessageBoxButtons.OK, MessageBoxIcon.Error)
+      End Try
+   End Sub
+
+   ''' <summary>Write the visible columns of the rows shown in lvDevices to a CSV file.</summary>
+   Private Sub ExportToCsv(fileName As String)
+      Const sep As String = ","
+
+      ' only the columns that are not hidden (the Hide buttons set Width = 0)
+      Dim cols = lvDevices.Columns.Cast(Of ColumnHeader)().
+                    Where(Function(c) c.Width > 0).
+                    Select(Function(c) c.Index).ToList()
+
+      Dim lines As New List(Of String)()
+      lines.Add(String.Join(sep, cols.Select(Function(i) CsvField(lvDevices.Columns(i).Text, sep))))
+      For Each item As ListViewItem In lvDevices.Items
+         lines.Add(String.Join(sep, cols.Select(Function(i) CsvField(If(i < item.SubItems.Count, item.SubItems(i).Text, ""), sep))))
+      Next
+
+      File.WriteAllLines(fileName, lines, New System.Text.UTF8Encoding(True)) ' BOM: Excel detects UTF-8
+   End Sub
+
+   ''' <summary>Quote a CSV field if it contains the separator, a quote or a line break.</summary>
+   Private Shared Function CsvField(value As String, sep As String) As String
+      If value.Contains(sep) OrElse value.IndexOfAny({""""c, ControlChars.Cr, ControlChars.Lf}) >= 0 Then
+         Return """" & value.Replace("""", """""") & """"
+      End If
+      Return value
+   End Function
+
+   '-----------------------------------------------------------------------------------------------
    ' Search: the toolbar box (any column) AND the column filter boxes (that column), case-insensitive
 
    ''' <summary>A snapshot of the search box and the column filters.</summary>
@@ -626,37 +686,50 @@ Public Class frmNetScan
    '-----------------------------------------------------------------------------------------------
    ' contextMnuIP_SaveAsPreset: OnClick
    Private Sub contextMnuIP_SaveAsPreset_Click(sender As Object, e As EventArgs) Handles contextMnuIP_SaveAsPreset.Click
-      Using dlgSave As New SaveFileDialog()
-         dlgSave.Title = "Save Preset"
-         dlgSave.Filter = "Preset Files (*.preset)|*.preset"
-         dlgSave.DefaultExt = "preset"
-         dlgSave.InitialDirectory = presetsDir
-         If dlgSave.ShowDialog() = DialogResult.OK Then
-            Try
-               File.WriteAllText(dlgSave.FileName, txtBoxIPRange.Text)
-            Catch ex As Exception
-               MessageBox.Show("Error saving preset: " & ex.Message)
-            End Try
-         End If
-      End Using
+      Try
+         Directory.CreateDirectory(presetsDir) ' does nothing if it already exists
+         Using dlgSave As New SaveFileDialog()
+            dlgSave.Title = "Save Preset"
+            dlgSave.Filter = PresetFilter
+            dlgSave.DefaultExt = PresetExt
+            dlgSave.InitialDirectory = PresetStartDir()
+            If lastPreset IsNot Nothing Then dlgSave.FileName = Path.GetFileName(lastPreset)
+            dlgSave.RestoreDirectory = True
+            If dlgSave.ShowDialog(Me) <> DialogResult.OK Then Exit Sub
+            File.WriteAllText(dlgSave.FileName, txtBoxIPRange.Text)
+            lastPreset = dlgSave.FileName
+         End Using
+      Catch ex As Exception
+         MessageBox.Show(Me, "Error saving preset: " & ex.Message, appTitle, MessageBoxButtons.OK, MessageBoxIcon.Error)
+      End Try
    End Sub
+
+   ''' <summary>Folder the preset dialogs open in: where the last preset was, else the Presets folder.</summary>
+   Private Function PresetStartDir() As String
+      If lastPreset IsNot Nothing Then
+         Dim dir = Path.GetDirectoryName(lastPreset)
+         If Directory.Exists(dir) Then Return dir
+      End If
+      Return presetsDir
+   End Function
 
    '-----------------------------------------------------------------------------------------------
    ' contextMnuIP_LoadPreset: OnClick
    Private Sub contextMnuIP_LoadPreset_Click(sender As Object, e As EventArgs) Handles contextMnuIP_LoadPreset.Click
       Using dlgOpen As New OpenFileDialog()
          dlgOpen.Title = "Load Preset"
-         dlgOpen.Filter = "Preset Files (*.preset)|*.preset"
-         dlgOpen.DefaultExt = "preset"
-         dlgOpen.InitialDirectory = presetsDir
-         If dlgOpen.ShowDialog() = DialogResult.OK Then
-            txtBoxIPRange.Clear()
-            Try
-               txtBoxIPRange.Text = File.ReadAllText(dlgOpen.FileName)
-            Catch ex As Exception
-               MessageBox.Show("Error loading preset: " & ex.Message)
-            End Try
-         End If
+         dlgOpen.Filter = PresetFilter
+         dlgOpen.DefaultExt = PresetExt
+         dlgOpen.InitialDirectory = PresetStartDir()
+         If lastPreset IsNot Nothing Then dlgOpen.FileName = Path.GetFileName(lastPreset)
+         dlgOpen.RestoreDirectory = True
+         If dlgOpen.ShowDialog(Me) <> DialogResult.OK Then Exit Sub
+         Try
+            txtBoxIPRange.Text = File.ReadAllText(dlgOpen.FileName)
+            lastPreset = dlgOpen.FileName
+         Catch ex As Exception
+            MessageBox.Show(Me, "Error loading preset: " & ex.Message, appTitle, MessageBoxButtons.OK, MessageBoxIcon.Error)
+         End Try
       End Using
    End Sub
 

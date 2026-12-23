@@ -56,6 +56,7 @@ See the [User's Guide](Users%20Guide.md) for downloads, runtimes, installation a
 
 ## 🗺️ Roadmap
 
+* 2026-12-23: Add: Export found devices to .CSV file
 * 2026-12-10: Mod: Implement new UI & Skin
 * 2026-11-26: Fix: IDE error for multiple frameworks
 * 2026-11-26: Add: .NET 4.8 framework
@@ -81,7 +82,6 @@ See the [User's Guide](Users%20Guide.md) for downloads, runtimes, installation a
 * 2026-08-02: Add: show IP status
 * 2026-08-02: Add: scan IP range
 * 2026-08-02: Project started [VB.NET]
-* 2026-05-16: Project started [Delphi](https://github.com/RemusRigo/NetScan-Delphi)
 
 
 

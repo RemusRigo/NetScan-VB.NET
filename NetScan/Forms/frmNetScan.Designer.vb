@@ -33,6 +33,9 @@ Partial Class frmNetScan
       tsBtnHideMAC = New ToolStripButton()
       tsBtnHideVendor = New ToolStripButton()
       tsBtnSep2 = New ToolStripSeparator()
+      tsTxtBoxSearch = New ToolStripTextBox()
+      tsBtnExport = New ToolStripButton()
+      tsBtnReport = New ToolStripButton()
       scNetScan = New SplitContainer()
       grpBoxIPRange = New GroupBox()
       txtBoxIPRange = New TextBox()
@@ -41,7 +44,6 @@ Partial Class frmNetScan
       contextMnuIP_SaveAsPreset = New ToolStripMenuItem()
       contextMnuIP_LoadPreset = New ToolStripMenuItem()
       lvDevices = New ListView()
-      tsTxtBoxSearch = New ToolStripTextBox()
       tsBtn.SuspendLayout()
       CType(scNetScan, ComponentModel.ISupportInitialize).BeginInit()
       scNetScan.Panel1.SuspendLayout()
@@ -55,7 +57,7 @@ Partial Class frmNetScan
       ' 
       tsBtn.AutoSize = False
       tsBtn.ImageScalingSize = New Size(32, 32)
-      tsBtn.Items.AddRange(New ToolStripItem() {tsBtnScan, tsBtnPause, tsBtnStop, tsBtnSep1, tsBtnHideOffline, tsBtnHideHostname, tsBtnHideMAC, tsBtnHideVendor, tsBtnSep2, tsTxtBoxSearch})
+      tsBtn.Items.AddRange(New ToolStripItem() {tsBtnScan, tsBtnPause, tsBtnStop, tsBtnSep1, tsBtnHideOffline, tsBtnHideHostname, tsBtnHideMAC, tsBtnHideVendor, tsBtnSep2, tsTxtBoxSearch, tsBtnExport, tsBtnReport})
       tsBtn.Location = New Point(0, 0)
       tsBtn.Name = "tsBtn"
       tsBtn.Size = New Size(1008, 40)
@@ -95,8 +97,8 @@ Partial Class frmNetScan
       tsBtnHideOffline.CheckOnClick = True
       tsBtnHideOffline.DisplayStyle = ToolStripItemDisplayStyle.Text
       tsBtnHideOffline.Name = "tsBtnHideOffline"
-      tsBtnHideOffline.Size = New Size(75, 37)
-      tsBtnHideOffline.Text = "Hide Offline"
+      tsBtnHideOffline.Size = New Size(47, 37)
+      tsBtnHideOffline.Text = "Offline"
       tsBtnHideOffline.ToolTipText = "Hide offline IP's"
       ' 
       ' tsBtnHideHostname
@@ -104,8 +106,8 @@ Partial Class frmNetScan
       tsBtnHideHostname.CheckOnClick = True
       tsBtnHideHostname.DisplayStyle = ToolStripItemDisplayStyle.Text
       tsBtnHideHostname.Name = "tsBtnHideHostname"
-      tsBtnHideHostname.Size = New Size(94, 37)
-      tsBtnHideHostname.Text = "Hide Hostname"
+      tsBtnHideHostname.Size = New Size(66, 37)
+      tsBtnHideHostname.Text = "Hostname"
       tsBtnHideHostname.ToolTipText = "Hide the Hostname column"
       ' 
       ' tsBtnHideMAC
@@ -113,8 +115,8 @@ Partial Class frmNetScan
       tsBtnHideMAC.CheckOnClick = True
       tsBtnHideMAC.DisplayStyle = ToolStripItemDisplayStyle.Text
       tsBtnHideMAC.Name = "tsBtnHideMAC"
-      tsBtnHideMAC.Size = New Size(66, 37)
-      tsBtnHideMAC.Text = "Hide MAC"
+      tsBtnHideMAC.Size = New Size(38, 37)
+      tsBtnHideMAC.Text = "MAC"
       tsBtnHideMAC.ToolTipText = "Hide the MAC Address column"
       ' 
       ' tsBtnHideVendor
@@ -122,14 +124,33 @@ Partial Class frmNetScan
       tsBtnHideVendor.CheckOnClick = True
       tsBtnHideVendor.DisplayStyle = ToolStripItemDisplayStyle.Text
       tsBtnHideVendor.Name = "tsBtnHideVendor"
-      tsBtnHideVendor.Size = New Size(76, 37)
-      tsBtnHideVendor.Text = "Hide Vendor"
+      tsBtnHideVendor.Size = New Size(48, 37)
+      tsBtnHideVendor.Text = "Vendor"
       tsBtnHideVendor.ToolTipText = "Hide the Vendor column"
       ' 
       ' tsBtnSep2
       ' 
       tsBtnSep2.Name = "tsBtnSep2"
       tsBtnSep2.Size = New Size(6, 40)
+      ' 
+      ' tsTxtBoxSearch
+      ' 
+      tsTxtBoxSearch.Name = "tsTxtBoxSearch"
+      tsTxtBoxSearch.Size = New Size(200, 40)
+      ' 
+      ' tsBtnExport
+      ' 
+      tsBtnExport.DisplayStyle = ToolStripItemDisplayStyle.Text
+      tsBtnExport.Name = "tsBtnExport"
+      tsBtnExport.Size = New Size(44, 37)
+      tsBtnExport.Text = "Export"
+      ' 
+      ' tsBtnReport
+      ' 
+      tsBtnReport.DisplayStyle = ToolStripItemDisplayStyle.Text
+      tsBtnReport.Name = "tsBtnReport"
+      tsBtnReport.Size = New Size(46, 37)
+      tsBtnReport.Text = "Report"
       ' 
       ' scNetScan
       ' 
@@ -206,11 +227,6 @@ Partial Class frmNetScan
       lvDevices.TabIndex = 0
       lvDevices.UseCompatibleStateImageBehavior = False
       ' 
-      ' tsTxtBoxSearch
-      ' 
-      tsTxtBoxSearch.Name = "tsTxtBoxSearch"
-      tsTxtBoxSearch.Size = New Size(200, 40)
-      ' 
       ' frmNetScan
       ' 
       AutoScaleDimensions = New SizeF(7F, 15F)
@@ -253,5 +269,7 @@ Partial Class frmNetScan
    Friend WithEvents tsBtnPause As ToolStripButton
    Friend WithEvents tsBtnStop As ToolStripButton
    Friend WithEvents tsTxtBoxSearch As ToolStripTextBox
+   Friend WithEvents tsBtnReport As ToolStripButton
+   Friend WithEvents tsBtnExport As ToolStripButton
 
 End Class

@@ -31,6 +31,12 @@
    </PropertyGroup>
 
    <ItemGroup>
+     <Compile Remove="Forms\Dlg\**" />
+     <EmbeddedResource Remove="Forms\Dlg\**" />
+     <None Remove="Forms\Dlg\**" />
+   </ItemGroup>
+
+   <ItemGroup>
       <EmbeddedResource Include="Res\PayPal.png" LogicalName="PayPal.png" />
       <EmbeddedResource Include="Res\Revolut.png" LogicalName="Revolut.png" />
       <EmbeddedResource Include="Res\oui.csv" />
