@@ -1,7 +1,7 @@
 ﻿'--------------------------------------------------------------------------------------------------
 ' AppData - A module for storing application data
 '    © 2026 Remus Rigo
-'       v1.2.20261126
+'       v1.2.20261224
 '--------------------------------------------------------------------------------------------------
 
 Module AppData
@@ -11,6 +11,6 @@ Module AppData
    Public Const appBuild As String = "20261217"
    Public Const appAuthor As String = "Remus Rigo"
    Public Const appLink As String = "© 2026 " & appAuthor
-   Public Const appTitle As String = appName & " " & appVersion & "." & appBuild
+   Public Const appTitle As String = appName & " " & appVersion
 
 End Module

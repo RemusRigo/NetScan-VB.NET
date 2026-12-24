@@ -1,7 +1,7 @@
 ﻿'--------------------------------------------------------------------------------------------------
-' libIP.vb: IP functions
+' NetScan: libIP.vb: IP functions
 '    © 2026 Remus Rigo
-'       v1.0.20260820
+'       v1.0.20261224
 '--------------------------------------------------------------------------------------------------
 
 Imports System.IO
@@ -19,6 +19,64 @@ Module libIP
 
    Private ReadOnly httpClient As New HttpClient()
    Private ReadOnly ouiTable As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+
+   Public Structure ParsedRange
+      Public BaseIP As String ' 192.168.0.
+      Public MinIP As Integer ' from 1
+      Public MaxIP As Integer ' to 255
+      Public Total As Integer ' total IP's (from min to max)
+   End Structure
+
+   '-----------------------------------------------------------------------------------------------
+   ' ParseRange
+   ''' <summary>Parses a range string in the format "192.168.1.10-20"
+   ''' this will return:
+   ''' BaseIP = "192.168.1."
+   ''' MinIP = 10
+   ''' MaxIP = 20
+   ''' Total = 11
+   ''' </summary>
+   Public Function ParseRangeStr(rangeStr As String, ByRef result As ParsedRange) As Boolean
+      Dim dashIdx = rangeStr.IndexOf("-"c)
+      If dashIdx = -1 Then Return False
+
+      Dim maxStr = rangeStr.Substring(dashIdx + 1)
+      Dim leftStr = rangeStr.Substring(0, dashIdx)
+
+      Dim lastDotIdx = leftStr.LastIndexOf("."c)
+      If lastDotIdx = -1 Then Return False
+
+      result.BaseIP = leftStr.Substring(0, lastDotIdx)
+      Dim minStr = leftStr.Substring(lastDotIdx + 1)
+
+      If Not Integer.TryParse(minStr, result.MinIP) Then Return False
+      If Not Integer.TryParse(maxStr, result.MaxIP) Then Return False
+
+      If result.MinIP > result.MaxIP Then Return False
+      result.Total = (result.MaxIP - result.MinIP) + 1
+      Return True
+   End Function
+
+   '-----------------------------------------------------------------------------------------------
+   ' ParseMultipleRanges
+   Public Function ParseMultipleRanges(input As String, ByRef results As List(Of ParsedRange)) As Boolean
+      results = New List(Of ParsedRange)()
+
+      'For Each part In input.Split(","c)
+      For Each part In input.Split({vbCrLf, vbLf, vbCr}, StringSplitOptions.RemoveEmptyEntries)
+         Dim trimmed = part.Trim()
+         If trimmed = "" Then Continue For
+
+         Dim parsed As New ParsedRange()
+         If Not ParseRangeStr(trimmed, parsed) Then
+            Return False ' one bad range fails the whole batch
+         End If
+         results.Add(parsed)
+      Next
+
+      Return results.Count > 0
+   End Function
+
 
    '-----------------------------------------------------------------------------------------------
    ' IP To DWORD

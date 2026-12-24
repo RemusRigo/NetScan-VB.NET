@@ -1,5 +1,5 @@
 '--------------------------------------------------------------------------------------------------
-' Theme: light and dark color palettes, and the ToolStrip renderer that uses them
+' NetScan: Theme.vb: light and dark color palettes, and the ToolStrip renderer that uses them
 '    (same palettes as SysCloak)
 '    © 2026 Remus Rigo
 '       v1.0.20261210

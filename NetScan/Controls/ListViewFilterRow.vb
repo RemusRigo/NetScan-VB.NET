@@ -1,5 +1,5 @@
 '--------------------------------------------------------------------------------------------------
-' ListViewFilterRow.vb: a row of filter TextBoxes inside a ListView's column header, below the titles
+' NetScan: ListViewFilterRow.vb: a row of filter TextBoxes inside a ListView's column header, below the titles
 '    © 2026 Remus Rigo
 '       v1.0.20261217
 '--------------------------------------------------------------------------------------------------

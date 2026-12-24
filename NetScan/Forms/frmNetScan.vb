@@ -1,7 +1,7 @@
 ﻿'--------------------------------------------------------------------------------------------------
 ' NetScan: frmNetScan.vb: Main form
 '    © 2026 Remus Rigo
-'       v1.2.20261210
+'       v1.2.20261224
 '--------------------------------------------------------------------------------------------------
 
 Imports System.IO
@@ -14,18 +14,6 @@ Imports NetScan.API
 Public Class frmNetScan
 
    Private Const SYSMENU_ABOUT_ID As UInteger = 1000
-
-   ' Segoe MDL2 Assets icons: toolbar glyphs drawn in the theme text color
-   Private Const GlyphPlay As String = ChrW(&HE768)
-   Private Const GlyphPause As String = ChrW(&HE769)
-   Private Const GlyphStop As String = ChrW(&HE71A)
-   Private Const GlyphGlobe As String = ChrW(&HE774)     ' Hide Offline
-   Private Const GlyphMonitor As String = ChrW(&HE7F4)   ' Hide Hostname (TVMonitor)
-   Private Const GlyphEthernet As String = ChrW(&HE839)  ' Hide MAC
-   Private Const GlyphShop As String = ChrW(&HE719)      ' Hide Vendor
-   Private Const GlyphSave As String = ChrW(&HE74E)      ' Export
-   Private Const GlyphSun As String = ChrW(&HE706)
-   Private Const GlyphMoon As String = ChrW(&HE708)
 
    ' Theme switch (right side of the toolbar)
    Private WithEvents tsBtnTheme As ToolStripButton
@@ -60,19 +48,17 @@ Public Class frmNetScan
    Private pbBarColor As Color
    Private ReadOnly pbPausedColor As Color = Color.FromArgb(255, 185, 0)
 
+   ' Auto snapshots: scan every numUpDownMinutes minutes and save each scan to a .csv file
+   Private WithEvents tmrAutoSnap As New System.Windows.Forms.Timer()
+   Private autoSnapName As String             ' file name without date and extension, read when the button is pressed
+   Private saveThisScan As Boolean = False    ' save the running scan when it completes
+
    ' Search: every scanned item lives here; lvDevices shows only the ones matching tsTxtBoxSearch
    Private ReadOnly allItems As New List(Of ListViewItem)()
 
    ' Column filters: one TextBox per column, in lvDevices' header below the column titles
    Private filterRow As ListViewFilterRow
    Private ReadOnly filterTips As New ToolTip()
-
-   Private Structure ParsedRange
-      Public BaseIP As String ' 192.168.0.
-      Public MinIP As Integer ' from 1
-      Public MaxIP As Integer ' to 255
-      Public Total As Integer ' total IP's (from min to max)
-   End Structure
 
    '-----------------------------------------------------------------------------------------------
    ' OnHandleCreated: add About menu item
@@ -97,54 +83,532 @@ Public Class frmNetScan
    End Sub
 
    '-----------------------------------------------------------------------------------------------
-   ' ParseRange
-   ''' <summary>Parses a range string in the format "192.168.1.10-20"
-   ''' this will return:
-   ''' BaseIP = "192.168.1."
-   ''' MinIP = 10
-   ''' MaxIP = 20
-   ''' Total = 11
-   ''' </summary>
-   Private Function ParseRangeStr(rangeStr As String, ByRef result As ParsedRange) As Boolean
-      Dim dashIdx = rangeStr.IndexOf("-"c)
-      If dashIdx = -1 Then Return False
+   ' frmNetScan: OnLoad
+   Private Sub frmNetScan_Load(sender As Object, e As EventArgs) Handles MyBase.Load
+      Me.Text = appTitle
 
-      Dim maxStr = rangeStr.Substring(dashIdx + 1)
-      Dim leftStr = rangeStr.Substring(0, dashIdx)
+      ' icon: loaded from the exe (no binary resources in the .resx, needed for net48)
+      Me.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath)
 
-      Dim lastDotIdx = leftStr.LastIndexOf("."c)
-      If lastDotIdx = -1 Then Return False
+      ' groupbox glyphs
+      grpBoxIPRange.Text = GlyphGlobe & " IP Range"
+      grpBoxAutoSnaphot.Text = GlyphTimer & " Auto Snapshots"
 
-      result.BaseIP = leftStr.Substring(0, lastDotIdx)
-      Dim minStr = leftStr.Substring(lastDotIdx + 1)
+      ' toolbar glyphs (tooltips come from the form designer)
+      SetGlyph(tsBtnScan, GlyphPlay)
+      SetGlyph(tsBtnPause, GlyphPause)
+      SetGlyph(tsBtnStop, GlyphStop)
+      SetGlyph(tsBtnHideOffline, GlyphGlobe)
+      SetGlyph(tsBtnHideHostname, GlyphMonitor)
+      SetGlyph(tsBtnHideMAC, GlyphEthernet)
+      SetGlyph(tsBtnHideVendor, GlyphShop)
+      tsBtnExport.ToolTipText = "Export the shown devices to a .csv file"
+      SetGlyph(tsBtnExport, GlyphSave)
+      tsBtnReport.ToolTipText = "Compare snapshots"
+      SetGlyph(tsBtnReport, GlyphReport)
+      txbtnAutoSnap.ToolTipText = "Automatic snapshots"
+      SetGlyph(txbtnAutoSnap, GlyphTimer)
 
-      If Not Integer.TryParse(minStr, result.MinIP) Then Return False
-      If Not Integer.TryParse(maxStr, result.MaxIP) Then Return False
+      ' auto snapshots: 1 minute to 24 hours
+      numUpDownMinutes.Maximum = 1440
+      If numUpDownMinutes.Value < 1 Then numUpDownMinutes.Value = 10
+      numUpDownMinutes.Minimum = 1
+      If txtBoxSnapFileName.Text.Trim() = "" Then txtBoxSnapFileName.Text = appName
 
-      If result.MinIP > result.MaxIP Then Return False
-      result.Total = (result.MaxIP - result.MinIP) + 1
-      Return True
+      ' build ListView
+      lvDevices.View = View.Details
+      lvDevices.CheckBoxes = True
+      lvDevices.FullRowSelect = True
+      lvDevices.Columns.Add("Status", 80, HorizontalAlignment.Left)
+      lvDevices.Columns.Add("IP Address", 100, HorizontalAlignment.Left)
+      lvDevices.Columns.Add("Hostname", 120, HorizontalAlignment.Left)
+      lvDevices.Columns.Add("MAC Address", 120, HorizontalAlignment.Left)
+      lvDevices.Columns.Add("Vendor", 225, HorizontalAlignment.Left)
+      lvDevices.Columns.Add("TTL", 35, HorizontalAlignment.Left)
+      lvDevices.Columns.Add("Type", 250, HorizontalAlignment.Left)
+      ' column filters (after the columns, before ApplyTheme so the boxes get themed with the form)
+      filterRow = New ListViewFilterRow(lvDevices, filterTips)
+      AddHandler filterRow.FilterChanged, Sub() ApplySearchFilter()
+
+      ' add ListView ContextMenuStrip (right-click menu)
+      Dim mnuLV As New ContextMenuStrip()
+
+      Dim mnuLV_Copy As New ToolStripMenuItem("Copy")
+      mnuLV_Copy.DropDownItems.Add("Copy selected rows to clipboard", Nothing, Sub() CopyRows(lvDevices.SelectedItems.Cast(Of ListViewItem)(), "selected"))
+      mnuLV_Copy.DropDownItems.Add("Copy checked rows to clipboard", Nothing, Sub() CopyRows(lvDevices.Items.Cast(Of ListViewItem)().Where(Function(i) i.Checked), "checked"))
+
+      Dim mnuLV_Select As New ToolStripMenuItem("Select")
+      mnuLV_Select.DropDownItems.Add("All", Nothing, Sub() SelectRows(lvDevices, ActionType.Selected, True))
+      mnuLV_Select.DropDownItems.Add("None", Nothing, Sub() SelectRows(lvDevices, ActionType.Selected, False))
+
+      Dim mnuLV_Check As New ToolStripMenuItem("Check")
+      mnuLV_Check.DropDownItems.Add("All", Nothing, Sub() SelectRows(lvDevices, ActionType.Checked, True))
+      mnuLV_Check.DropDownItems.Add("None", Nothing, Sub() SelectRows(lvDevices, ActionType.Checked, False))
+
+      mnuLV.Items.Add(mnuLV_Copy)
+      mnuLV.Items.Add(mnuLV_Select)
+      mnuLV.Items.Add(mnuLV_Check)
+      lvDevices.ContextMenuStrip = mnuLV
+
+      ' build ProgressBar
+      pbLoad = New rrProgressBar()
+      pbLoad.Dock = DockStyle.None
+      pbLoad.Anchor = AnchorStyles.Bottom Or AnchorStyles.Left Or AnchorStyles.Right
+      pbLoad.Location = New Point(3, Me.ClientSize.Height - pbLoad.Height - 5)
+      pbLoad.Size = New Size(Me.ClientSize.Width - 10, 20)
+      Me.Controls.Add(pbLoad)
+      pbBarColor = pbLoad.BarColor ' Color.Empty = theme accent
+
+      SetScanState(False)
+
+      ' search box: placeholder text (TextBox.PlaceholderText does not exist on net48)
+      tsTxtBoxSearch.ToolTipText = "Search all columns (Esc to clear)"
+      tsTxtBoxSearch.AccessibleName = "Search devices"
+      SetCueBanner(tsTxtBoxSearch.TextBox, "Search...")
+
+      ' Load settings (NetScan.cfg): theme, IP range and auto snapshots
+      cfg.LoadSettings()
+
+      ' auto snapshots: the saved file name and minutes, else the defaults set above
+      If Not String.IsNullOrWhiteSpace(cfg.SnapFileName) Then txtBoxSnapFileName.Text = cfg.SnapFileName
+      If cfg.SnapMinutes > 0 Then numUpDownMinutes.Value = Math.Min(cfg.SnapMinutes, numUpDownMinutes.Maximum)
+
+      ' Theme: saved choice, else the Windows app theme
+      SetTheme(Theme.FromName(cfg.Theme))
+      tsBtnTheme = New ToolStripButton() With {.Alignment = ToolStripItemAlignment.Right}
+      SetGlyph(tsBtnTheme, "")
+      tsBtn.GripStyle = ToolStripGripStyle.Hidden
+      tsBtn.Items.Add(tsBtnTheme)
+      UpdateThemeButton()
+      AddHandler ThemeChanged, AddressOf OnThemeChanged
+      ApplyTheme(Me)
+
+      ' IP range: the saved one (NetScan.cfg, loaded above with the theme), else the local networks
+      Dim exePath = Application.ExecutablePath
+      If Not String.IsNullOrWhiteSpace(cfg.IPRange) Then
+         txtBoxIPRange.Text = cfg.IPRange
+      Else
+         ScanLocalIP()
+      End If
+
+      ' Load OIU file
+      Dim csvFile As String = Path.Combine(Path.GetDirectoryName(exePath), "oui.csv")
+      Dim ouiCount As Integer
+      If File.Exists(csvFile) Then
+         ouiCount = LoadExternalOuiTable()
+      Else
+         ouiCount = LoadInternalOuiTable()
+      End If
+
+      If ouiCount > 0 Then Me.Text = appTitle & " [" & ouiCount & " OUI items found]"
+
+      If Not System.IO.Directory.Exists(presetsDir) Then System.IO.Directory.CreateDirectory(presetsDir)
+   End Sub
+
+   '-----------------------------------------------------------------------------------------------
+   ' frmNetScan: OnFormClosing
+   Private Sub frmNetScan_FormClosing(sender As Object, e As FormClosingEventArgs) Handles MyBase.FormClosing
+      StopAutoSnap() ' no new scan while closing
+
+      ' save settings
+      cfg.IPRange = txtBoxIPRange.Text
+      cfg.SnapFileName = txtBoxSnapFileName.Text.Trim()
+      cfg.SnapMinutes = CInt(numUpDownMinutes.Value)
+      cfg.SaveSettings()
+
+      If Not isScanning Then Return
+
+      e.Cancel = True
+      appExit = True ' signal background loop to stop
+      scanCTS?.Cancel() ' also releases workers waiting on pause
+
+      If bkTask IsNot Nothing Then
+         ' Application.DoEvents keeps the UI responsive during the brief wait,
+         ' mirroring the original's Application.ProcessMessages loop.
+         While isScanning
+            Application.DoEvents()
+            Thread.Sleep(10)
+         End While
+      End If
+
+      Close() ' now safe — isScanning is False
+   End Sub
+
+   '-----------------------------------------------------------------------------------------------
+   ' frmNetScan: OnFormClosed
+   Private Sub frmNetScan_FormClosed(sender As Object, e As FormClosedEventArgs) Handles MyBase.FormClosed
+      RemoveHandler ThemeChanged, AddressOf OnThemeChanged
+   End Sub
+
+   '-----------------------------------------------------------------------------------------------
+   ' tsBtnScan: OnClick
+   Private Sub tsBtnScan_Click(sender As Object, e As EventArgs) Handles tsBtnScan.Click
+      If isScanning Then Exit Sub
+      Dim ranges As New List(Of ParsedRange)()
+      If Not ParseMultipleRanges(txtBoxIPRange.Text, ranges) Then
+         MessageBox.Show("Invalid range")
+         Exit Sub
+      End If
+      ScanRanges(ranges)
+   End Sub
+
+   '-----------------------------------------------------------------------------------------------
+   ' tsBtnPause: OnClick (toggles Pause / Resume)
+   Private Sub tsBtnPause_Click(sender As Object, e As EventArgs) Handles tsBtnPause.Click
+      If Not isScanning Then Exit Sub
+      If pauseGate.IsSet Then
+         pauseGate.Reset()
+         tsBtnPause.Checked = True
+         pbLoad.BarColor = pbPausedColor
+         Me.Text = $"{appTitle}: Paused ({pbLoad.Value}/{pbLoad.Maximum})"
+      Else
+         pauseGate.Set()
+         tsBtnPause.Checked = False
+         pbLoad.BarColor = pbBarColor
+         Me.Text = $"{appTitle}: Scanning {pbLoad.Maximum} devices..."
+      End If
+      pbLoad.Invalidate()
+   End Sub
+
+   '-----------------------------------------------------------------------------------------------
+   ' tsBtnStop: OnClick
+   Private Sub tsBtnStop_Click(sender As Object, e As EventArgs) Handles tsBtnStop.Click
+      If Not isScanning Then Exit Sub
+      tsBtnPause.Enabled = False
+      tsBtnStop.Enabled = False
+      Me.Text = $"{appTitle}: Stopping..."
+      scanCTS.Cancel() ' in-flight pings finish, no new ones start
+   End Sub
+
+   '-----------------------------------------------------------------------------------------------
+   ' tsBtnHideOffline: OnClick
+   Private Sub tsBtnHideOffline_Click(sender As Object, e As EventArgs) Handles tsBtnHideOffline.Click
+      hideOffline = tsBtnHideOffline.Checked
+   End Sub
+
+   '-----------------------------------------------------------------------------------------------
+   ' tsBtnHideHostname: OnClick
+   Private Sub tsBtnHideHostname_Click(sender As Object, e As EventArgs) Handles tsBtnHideHostname.Click
+      hideHostname = tsBtnHideHostname.Checked
+      If hideHostname Then
+         lvDevices.Columns(2).Width = 0
+      Else
+         lvDevices.Columns(2).Width = 120
+      End If
+   End Sub
+
+   '-----------------------------------------------------------------------------------------------
+   ' tsBtnHideMAC: OnClick
+   Private Sub tsBtnHideMAC_Click(sender As Object, e As EventArgs) Handles tsBtnHideMAC.Click
+      hideMAC = tsBtnHideMAC.Checked
+      If hideMAC Then
+         lvDevices.Columns(3).Width = 0
+      Else
+         lvDevices.Columns(3).Width = 120
+      End If
+   End Sub
+
+   '-----------------------------------------------------------------------------------------------
+   ' tsBtnHideVendor: OnClick
+   Private Sub tsBtnHideVendor_Click(sender As Object, e As EventArgs) Handles tsBtnHideVendor.Click
+      hideVendor = tsBtnHideVendor.Checked
+      If hideVendor Then
+         lvDevices.Columns(4).Width = 0
+      Else
+         lvDevices.Columns(4).Width = 225
+      End If
+   End Sub
+
+   '-----------------------------------------------------------------------------------------------
+   ' tsBtnExport: OnClick (export the devices shown in lvDevices to <app folder>\Snapshots)
+   Private Sub tsBtnExport_Click(sender As Object, e As EventArgs) Handles tsBtnExport.Click
+      If lvDevices.Items.Count = 0 Then
+         MessageBox.Show(Me, "There are no devices to export.", appTitle, MessageBoxButtons.OK, MessageBoxIcon.Information)
+         Exit Sub
+      End If
+
+      Try
+         Directory.CreateDirectory(snapshotsDir) ' does nothing if it already exists
+         Using dlgSave As New SaveFileDialog()
+            dlgSave.Title = "Export Devices"
+            dlgSave.Filter = "CSV Files (*.csv)|*.csv|All Files (*.*)|*.*"
+            dlgSave.DefaultExt = "csv"
+            dlgSave.InitialDirectory = snapshotsDir
+            dlgSave.FileName = $"NetScan {DateTime.Now:yyyy-MM-dd HHmm}"
+            dlgSave.RestoreDirectory = True
+            If dlgSave.ShowDialog(Me) <> DialogResult.OK Then Exit Sub
+            If isScanning Then ' an auto snapshot scan started while the dialog was open
+               MessageBox.Show(Me, "A scan is running. Export again when it is complete.", appTitle, MessageBoxButtons.OK, MessageBoxIcon.Information)
+               Exit Sub
+            End If
+            ExportToCsv(lvDevices, dlgSave.FileName)
+         End Using
+         Me.Text = $"{appTitle}: {lvDevices.Items.Count} devices exported"
+      Catch ex As Exception
+         MessageBox.Show(Me, "Error exporting devices: " & ex.Message, appTitle, MessageBoxButtons.OK, MessageBoxIcon.Error)
+      End Try
+   End Sub
+
+   '-----------------------------------------------------------------------------------------------
+   ' txbtnAutoSnap: OnClick (pressed = scan now and then every numUpDownMinutes minutes, saving each scan)
+   ' Pressed again: no new scans; a running auto scan is still completed and saved
+   Private Sub txbtnAutoSnap_Click(sender As Object, e As EventArgs) Handles txbtnAutoSnap.Click
+      If txbtnAutoSnap.Checked Then StopAutoSnap() Else StartAutoSnap()
+   End Sub
+
+   Private Sub StartAutoSnap()
+      Dim name = txtBoxSnapFileName.Text.Trim()
+      If name.EndsWith(".csv", StringComparison.OrdinalIgnoreCase) Then name = name.Substring(0, name.Length - 4).Trim()
+      If name = "" OrElse name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 Then
+         MessageBox.Show(Me, "Enter a valid file name for the snapshots (without a folder).", appTitle, MessageBoxButtons.OK, MessageBoxIcon.Information)
+         txtBoxSnapFileName.Focus()
+         Exit Sub
+      End If
+
+      autoSnapName = name
+      tmrAutoSnap.Interval = CInt(numUpDownMinutes.Value) * 60 * 1000
+      SetAutoSnapState(True)
+      If isScanning Then
+         saveThisScan = True ' the running scan becomes the first snapshot
+      Else
+         AutoSnapScan()
+      End If
+   End Sub
+
+   Private Sub StopAutoSnap()
+      SetAutoSnapState(False) ' saveThisScan is kept: the running scan is still saved
+   End Sub
+
+   Private Sub SetAutoSnapState(active As Boolean)
+      tmrAutoSnap.Enabled = active
+      txbtnAutoSnap.Checked = active
+      txtBoxSnapFileName.Enabled = Not active
+      numUpDownMinutes.Enabled = Not active
+   End Sub
+
+   Private Sub tmrAutoSnap_Tick(sender As Object, e As EventArgs) Handles tmrAutoSnap.Tick
+      If Not isScanning Then AutoSnapScan() ' the previous scan is still running (or paused): skip this one
+   End Sub
+
+   Private Sub AutoSnapScan()
+      Dim ranges As New List(Of ParsedRange)()
+      If Not ParseMultipleRanges(txtBoxIPRange.Text, ranges) Then
+         StopAutoSnap()
+         MessageBox.Show(Me, "Invalid range: auto snapshots stopped.", appTitle, MessageBoxButtons.OK, MessageBoxIcon.Warning)
+         Exit Sub
+      End If
+      saveThisScan = True
+      ScanRanges(ranges)
+   End Sub
+
+   ''' <summary>Save all scanned devices (also the ones hidden by a filter) to "Snapshots\<name> yyyy-MM-dd HHmm.csv".
+   ''' The date in the name keeps every snapshot, and the report sorts by it.</summary>
+   Private Sub SaveAutoSnap()
+      Try
+         Directory.CreateDirectory(snapshotsDir) ' does nothing if it already exists
+         Dim now = DateTime.Now
+         Dim fileName = Path.Combine(snapshotsDir, $"{autoSnapName} {now:yyyy-MM-dd HHmm}.csv")
+         If File.Exists(fileName) Then fileName = Path.Combine(snapshotsDir, $"{autoSnapName} {now:yyyy-MM-dd HHmmss}.csv")
+         ExportToCsv(lvDevices, fileName, allItems)
+         Me.Text &= $", saved to {Path.GetFileName(fileName)}"
+      Catch ex As Exception
+         StopAutoSnap() ' before the message: no more scans that can't be saved
+         MessageBox.Show(Me, "Error saving the snapshot, auto snapshots stopped: " & ex.Message, appTitle, MessageBoxButtons.OK, MessageBoxIcon.Error)
+      End Try
+   End Sub
+
+   '-----------------------------------------------------------------------------------------------
+   ' CopyRows: copy rows of lvDevices to the clipboard (used by the right-click menu)
+   ' Tab-separated, visible columns only, no header line: pastes into Excel as cells
+   ' kind: "selected" or "checked", for the message when there are no rows
+   Private Sub CopyRows(rows As IEnumerable(Of ListViewItem), kind As String)
+      Dim items = rows.ToList()
+      If items.Count = 0 Then
+         MessageBox.Show(Me, $"There are no {kind} devices to copy.", appTitle, MessageBoxButtons.OK, MessageBoxIcon.Information)
+         Exit Sub
+      End If
+
+      ' only the columns that are not hidden (the Hide buttons set Width = 0)
+      Dim cols = lvDevices.Columns.Cast(Of ColumnHeader)().Where(Function(c) c.Width > 0).ToList()
+      Dim lines = items.Select(Function(item) String.Join(vbTab, cols.Select(Function(c) If(c.Index < item.SubItems.Count, item.SubItems(c.Index).Text, ""))))
+
+      Try
+         Clipboard.SetText(String.Join(vbCrLf, lines))
+         If Not isScanning Then Me.Text = $"{appTitle}: {items.Count} devices copied" ' the scan shows its progress in the title
+      Catch ex As Exception ' the clipboard can be locked by another program
+         MessageBox.Show(Me, "Error copying devices: " & ex.Message, appTitle, MessageBoxButtons.OK, MessageBoxIcon.Error)
+      End Try
+   End Sub
+
+   '-----------------------------------------------------------------------------------------------
+   ' tsBtnReport: OnClick (choose the snapshots to compare, then open the report)
+   Private Sub tsBtnReport_Click(sender As Object, e As EventArgs) Handles tsBtnReport.Click
+      Dim files As String()
+      Try
+         Directory.CreateDirectory(snapshotsDir) ' so the dialog can start there
+      Catch
+         ' not writable: the dialog falls back to another folder
+      End Try
+      Using dlgOpen As New OpenFileDialog()
+         dlgOpen.Title = "Select Snapshots to Compare"
+         dlgOpen.Filter = "CSV Files (*.csv)|*.csv|All Files (*.*)|*.*"
+         dlgOpen.Multiselect = True
+         dlgOpen.InitialDirectory = snapshotsDir
+         dlgOpen.RestoreDirectory = True
+         If dlgOpen.ShowDialog(Me) <> DialogResult.OK Then Exit Sub
+         files = dlgOpen.FileNames
+      End Using
+
+      Using frm As New frmReport(files)
+         frm.StartPosition = FormStartPosition.CenterParent
+         frm.ShowDialog(Me)
+      End Using
+   End Sub
+
+   '-----------------------------------------------------------------------------------------------
+   ' tsBtnTheme: OnClick (switches between light and dark theme)
+   Private Sub tsBtnTheme_Click(sender As Object, e As EventArgs) Handles tsBtnTheme.Click
+      Dim newTheme As Theme = If(CurrentTheme.IsDark, Theme.Light, Theme.Dark)
+      cfg.Theme = newTheme.Name ' saved with the other settings on close
+      SetTheme(newTheme)
+   End Sub
+
+   '-----------------------------------------------------------------------------------------------
+   ' OnThemeChanged: update the theme button and apply the new theme to the form
+   Private Sub OnThemeChanged(sender As Object, e As EventArgs)
+      UpdateThemeButton()
+      ApplyTheme(Me)
+   End Sub
+
+
+   '-----------------------------------------------------------------------------------------------
+   ' Search: the toolbar box (any column) AND the column filter boxes (that column), case-insensitive
+
+   Private Function CurrentFilter() As SearchFilter
+      Dim columns As String() = If(filterRow Is Nothing, Array.Empty(Of String)(), filterRow.Boxes.Select(Function(tb) tb.Text.Trim()).ToArray())
+      Return New SearchFilter(tsTxtBoxSearch.Text.Trim(), columns)
+   End Function
+
+   ''' <summary>Rebuild lvDevices from allItems, keeping only the items that match the search and column filters.</summary>
+   Private Sub ApplySearchFilter()
+      Dim filter = CurrentFilter()
+      lvDevices.BeginUpdate()
+      Try
+         lvDevices.Items.Clear()
+         lvDevices.Items.AddRange(allItems.Where(Function(i) filter.Matches(i)).ToArray())
+         ApplyRowColors(lvDevices)
+      Finally
+         lvDevices.EndUpdate()
+      End Try
+   End Sub
+
+   ''' <summary>After a scan updates an item: show or hide it if it now (un)matches the filters.</summary>
+   Private Sub RefreshSearchMatch(item As ListViewItem)
+      Dim filter = CurrentFilter()
+      If filter.IsEmpty Then Return ' no filter: every item is already shown
+      Dim isShown = item.ListView IsNot Nothing
+      Dim shouldShow = filter.Matches(item)
+      If shouldShow = isShown Then Return
+      If shouldShow Then
+         ApplySearchFilter() ' re-insert at its original position
+      Else
+         lvDevices.Items.Remove(item)
+         ApplyRowColors(lvDevices)
+      End If
+   End Sub
+
+   Private Sub tsTxtBoxSearch_TextChanged(sender As Object, e As EventArgs) Handles tsTxtBoxSearch.TextChanged
+      ApplySearchFilter()
+   End Sub
+
+   Private Sub tsTxtBoxSearch_KeyDown(sender As Object, e As KeyEventArgs) Handles tsTxtBoxSearch.KeyDown
+      HandleSearchKeys(tsTxtBoxSearch.TextBox, e)
+   End Sub
+
+   ''' <summary>Esc clears a search/filter box; Enter is swallowed (no beep, filtering is live).</summary>
+   Private Sub HandleSearchKeys(tb As TextBox, e As KeyEventArgs)
+      If e.KeyCode = Keys.Escape OrElse e.KeyCode = Keys.Enter Then
+         If e.KeyCode = Keys.Escape Then tb.Clear()
+         e.Handled = True
+         e.SuppressKeyPress = True
+      End If
+   End Sub
+
+   ''' <summary>Grey placeholder text in an empty TextBox (TextBox.PlaceholderText does not exist on net48).
+   ''' Set again whenever the handle is re-created.</summary>
+   Private Sub SetCueBanner(tb As TextBox, text As String)
+      AddHandler tb.HandleCreated, Sub() SendMessage(tb.Handle, EM_SETCUEBANNER, New IntPtr(1), text)
+      If tb.IsHandleCreated Then SendMessage(tb.Handle, EM_SETCUEBANNER, New IntPtr(1), text)
+   End Sub
+
+   '-----------------------------------------------------------------------------------------------
+   ' contextMnuIP_rescan: OnClick
+   Private Sub contextMnuIP_rescan_Click(sender As Object, e As EventArgs) Handles contextMnuIP_rescan.Click
+      ScanLocalIP()
+   End Sub
+
+   '-----------------------------------------------------------------------------------------------
+   ' contextMnuIP_SaveAsPreset: OnClick
+   Private Sub contextMnuIP_SaveAsPreset_Click(sender As Object, e As EventArgs) Handles contextMnuIP_SaveAsPreset.Click
+      Try
+         Directory.CreateDirectory(presetsDir) ' does nothing if it already exists
+         Using dlgSave As New SaveFileDialog()
+            dlgSave.Title = "Save Preset"
+            dlgSave.Filter = PresetFilter
+            dlgSave.DefaultExt = PresetExt
+            dlgSave.InitialDirectory = PresetStartDir()
+            If lastPreset IsNot Nothing Then dlgSave.FileName = Path.GetFileName(lastPreset)
+            dlgSave.RestoreDirectory = True
+            If dlgSave.ShowDialog(Me) <> DialogResult.OK Then Exit Sub
+            File.WriteAllText(dlgSave.FileName, txtBoxIPRange.Text)
+            lastPreset = dlgSave.FileName
+         End Using
+      Catch ex As Exception
+         MessageBox.Show(Me, "Error saving preset: " & ex.Message, appTitle, MessageBoxButtons.OK, MessageBoxIcon.Error)
+      End Try
+   End Sub
+
+   ''' <summary>Folder the preset dialogs open in: where the last preset was, else the Presets folder.</summary>
+   Private Function PresetStartDir() As String
+      If lastPreset IsNot Nothing Then
+         Dim dir = Path.GetDirectoryName(lastPreset)
+         If Directory.Exists(dir) Then Return dir
+      End If
+      Return presetsDir
    End Function
 
    '-----------------------------------------------------------------------------------------------
-   ' ParseMultipleRanges
-   Private Function ParseMultipleRanges(input As String, ByRef results As List(Of ParsedRange)) As Boolean
-      results = New List(Of ParsedRange)()
+   ' contextMnuIP_LoadPreset: OnClick
+   Private Sub contextMnuIP_LoadPreset_Click(sender As Object, e As EventArgs) Handles contextMnuIP_LoadPreset.Click
+      Using dlgOpen As New OpenFileDialog()
+         dlgOpen.Title = "Load Preset"
+         dlgOpen.Filter = PresetFilter
+         dlgOpen.DefaultExt = PresetExt
+         dlgOpen.InitialDirectory = PresetStartDir()
+         If lastPreset IsNot Nothing Then dlgOpen.FileName = Path.GetFileName(lastPreset)
+         dlgOpen.RestoreDirectory = True
+         If dlgOpen.ShowDialog(Me) <> DialogResult.OK Then Exit Sub
+         Try
+            txtBoxIPRange.Text = File.ReadAllText(dlgOpen.FileName)
+            lastPreset = dlgOpen.FileName
+         Catch ex As Exception
+            MessageBox.Show(Me, "Error loading preset: " & ex.Message, appTitle, MessageBoxButtons.OK, MessageBoxIcon.Error)
+         End Try
+      End Using
+   End Sub
 
-      'For Each part In input.Split(","c)
-      For Each part In input.Split({vbCrLf, vbLf, vbCr}, StringSplitOptions.RemoveEmptyEntries)
-         Dim trimmed = part.Trim()
-         If trimmed = "" Then Continue For
-
-         Dim parsed As New ParsedRange()
-         If Not ParseRangeStr(trimmed, parsed) Then
-            Return False ' one bad range fails the whole batch
-         End If
-         results.Add(parsed)
-      Next
-
-      Return results.Count > 0
-   End Function
+   '-----------------------------------------------------------------------------------------------
+   ' SetScanState: enable/disable controls for scanning / idle
+   Private Sub SetScanState(scanning As Boolean)
+      tsBtnScan.Enabled = Not scanning
+      tsBtnPause.Enabled = scanning
+      tsBtnPause.Checked = False
+      tsBtnStop.Enabled = scanning
+      txtBoxIPRange.ReadOnly = scanning
+      contextMnuIP_rescan.Enabled = Not scanning
+      contextMnuIP_LoadPreset.Enabled = Not scanning
+      tsBtnExport.Enabled = Not scanning ' a mid-scan export would contain "Pending" rows
+   End Sub
 
    '-----------------------------------------------------------------------------------------------
    ' ScanLocalIP: scans local network interfaces and populates the IP range textbox
@@ -161,8 +625,16 @@ Public Class frmNetScan
                txtBoxIPRange.AppendText(IPToRange(ip.Address.ToString) & vbCrLf)
             End If
          Next
-
       Next
+   End Sub
+
+   '-----------------------------------------------------------------------------------------------
+   ' UpdateThemeButton: shows the theme it switches to (sun for light, moon for
+   Private Sub UpdateThemeButton()
+      Dim isDark As Boolean = CurrentTheme.IsDark
+      tsBtnTheme.Text = If(isDark, GlyphSun, GlyphMoon) ' shows the theme it switches to
+      tsBtnTheme.ToolTipText = If(isDark, "Switch to light theme", "Switch to dark theme")
+      tsBtnTheme.AccessibleName = tsBtnTheme.ToolTipText
    End Sub
 
    '-----------------------------------------------------------------------------------------------
@@ -292,448 +764,13 @@ Public Class frmNetScan
                                      pbLoad.BarColor = pbBarColor
                                      pbLoad.Invalidate()
                                      SetScanState(False)
+
+                                     ' auto snapshot: only complete scans are saved, not stopped ones
+                                     Dim saveScan = saveThisScan AndAlso Not wasStopped
+                                     saveThisScan = False
+                                     If saveScan Then SaveAutoSnap()
                                   End Sub)
                         End Sub)
    End Sub
 
-   '-----------------------------------------------------------------------------------------------
-   ' SetScanState: enable/disable controls for scanning / idle
-   Private Sub SetScanState(scanning As Boolean)
-      tsBtnScan.Enabled = Not scanning
-      tsBtnPause.Enabled = scanning
-      tsBtnPause.Checked = False
-      tsBtnStop.Enabled = scanning
-      txtBoxIPRange.ReadOnly = scanning
-      contextMnuIP_rescan.Enabled = Not scanning
-      contextMnuIP_LoadPreset.Enabled = Not scanning
-      tsBtnExport.Enabled = Not scanning ' a mid-scan export would contain "Pending" rows
-   End Sub
-
-   '-----------------------------------------------------------------------------------------------
-   ' frmNetScan: OnLoad
-   Private Sub frmNetScan_Load(sender As Object, e As EventArgs) Handles MyBase.Load
-      Me.Text = appTitle
-
-      ' icon: loaded from the exe (no binary resources in the .resx, needed for net48)
-      Me.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath)
-
-      ' toolbar glyphs (tooltips come from the form designer)
-      SetGlyph(tsBtnScan, GlyphPlay)
-      SetGlyph(tsBtnPause, GlyphPause)
-      SetGlyph(tsBtnStop, GlyphStop)
-      SetGlyph(tsBtnHideOffline, GlyphGlobe)
-      SetGlyph(tsBtnHideHostname, GlyphMonitor)
-      SetGlyph(tsBtnHideMAC, GlyphEthernet)
-      SetGlyph(tsBtnHideVendor, GlyphShop)
-      tsBtnExport.ToolTipText = "Export the shown devices to a .csv file"
-      SetGlyph(tsBtnExport, GlyphSave)
-
-      ' build ListView
-      lvDevices.View = View.Details
-      lvDevices.CheckBoxes = True
-      lvDevices.FullRowSelect = True
-      lvDevices.Columns.Add("Status", 80, HorizontalAlignment.Left)
-      lvDevices.Columns.Add("IP Address", 100, HorizontalAlignment.Left)
-      lvDevices.Columns.Add("Hostname", 120, HorizontalAlignment.Left)
-      lvDevices.Columns.Add("MAC Address", 120, HorizontalAlignment.Left)
-      lvDevices.Columns.Add("Vendor", 225, HorizontalAlignment.Left)
-      lvDevices.Columns.Add("TTL", 35, HorizontalAlignment.Left)
-      lvDevices.Columns.Add("Type", 160, HorizontalAlignment.Left)
-      ' column filters (after the columns, before ApplyTheme so the boxes get themed with the form)
-      filterRow = New ListViewFilterRow(lvDevices, filterTips)
-      AddHandler filterRow.FilterChanged, Sub() ApplySearchFilter()
-
-      ' build ProgressBar
-      pbLoad = New rrProgressBar()
-      pbLoad.Dock = DockStyle.None
-      pbLoad.Anchor = AnchorStyles.Bottom Or AnchorStyles.Left Or AnchorStyles.Right
-      pbLoad.Location = New Point(3, Me.ClientSize.Height - pbLoad.Height - 5)
-      pbLoad.Size = New Size(Me.ClientSize.Width - 10, 20)
-      Me.Controls.Add(pbLoad)
-      pbBarColor = pbLoad.BarColor ' Color.Empty = theme accent
-
-      SetScanState(False)
-
-      ' search box: placeholder text (TextBox.PlaceholderText does not exist on net48)
-      tsTxtBoxSearch.ToolTipText = "Search all columns (Esc to clear)"
-      tsTxtBoxSearch.AccessibleName = "Search devices"
-      SetCueBanner(tsTxtBoxSearch.TextBox, "Search...")
-
-      ' Load settings (NetScan.json): theme and IP range
-      cfg.LoadSettings()
-
-      ' Theme: saved choice, else the Windows app theme
-      SetTheme(Theme.FromName(cfg.Theme))
-      tsBtnTheme = New ToolStripButton() With {.Alignment = ToolStripItemAlignment.Right}
-      SetGlyph(tsBtnTheme, "")
-      tsBtn.GripStyle = ToolStripGripStyle.Hidden
-      tsBtn.Items.Add(tsBtnTheme)
-      UpdateThemeButton()
-      AddHandler ThemeChanged, AddressOf OnThemeChanged
-      ApplyTheme(Me)
-
-      ' IP range: the saved one (NetScan.json, loaded above with the theme), else the local networks
-      Dim exePath = Application.ExecutablePath
-      If Not String.IsNullOrWhiteSpace(cfg.IPRange) Then
-         txtBoxIPRange.Text = cfg.IPRange
-      Else
-         ScanLocalIP()
-      End If
-
-      ' Load OIU file
-      Dim csvFile As String = Path.Combine(Path.GetDirectoryName(exePath), "oui.csv")
-      Dim ouiCount As Integer
-      If File.Exists(csvFile) Then
-         ouiCount = LoadExternalOuiTable()
-      Else
-         ouiCount = LoadInternalOuiTable()
-      End If
-
-      If ouiCount > 0 Then Me.Text = appTitle & " [" & ouiCount & " OUI items found]"
-
-      If Not System.IO.Directory.Exists(presetsDir) Then System.IO.Directory.CreateDirectory(presetsDir)
-
-
-   End Sub
-
-   '-----------------------------------------------------------------------------------------------
-   ' Theme
-   ''' <summary>Show a Segoe MDL2 glyph on a toolbar button. ToolTipText is left as set in the designer.</summary>
-   Private Sub SetGlyph(btn As ToolStripButton, glyph As String)
-      If String.IsNullOrEmpty(btn.AccessibleName) Then btn.AccessibleName = btn.Text ' "Scan", "Hide MAC", ... for screen readers
-      btn.DisplayStyle = ToolStripItemDisplayStyle.Text
-      btn.Font = GlyphFont(14)
-      btn.Text = glyph
-      btn.AutoSize = False
-      btn.Size = New Size(36, 37)
-   End Sub
-
-   Private Sub UpdateThemeButton()
-      Dim isDark As Boolean = CurrentTheme.IsDark
-      tsBtnTheme.Text = If(isDark, GlyphSun, GlyphMoon) ' shows the theme it switches to
-      tsBtnTheme.ToolTipText = If(isDark, "Switch to light theme", "Switch to dark theme")
-      tsBtnTheme.AccessibleName = tsBtnTheme.ToolTipText
-   End Sub
-
-   Private Sub tsBtnTheme_Click(sender As Object, e As EventArgs) Handles tsBtnTheme.Click
-      Dim newTheme As Theme = If(CurrentTheme.IsDark, Theme.Light, Theme.Dark)
-      cfg.Theme = newTheme.Name ' saved with the other settings on close
-      SetTheme(newTheme)
-   End Sub
-
-   Private Sub OnThemeChanged(sender As Object, e As EventArgs)
-      UpdateThemeButton()
-      ApplyTheme(Me)
-   End Sub
-
-   Private Sub frmNetScan_FormClosed(sender As Object, e As FormClosedEventArgs) Handles MyBase.FormClosed
-      RemoveHandler ThemeChanged, AddressOf OnThemeChanged
-   End Sub
-
-   '-----------------------------------------------------------------------------------------------
-   ' frmNetScan: OnFormClosing
-   Private Sub frmNetScan_FormClosing(sender As Object, e As FormClosingEventArgs) Handles MyBase.FormClosing
-      ' save settings
-      cfg.IPRange = txtBoxIPRange.Text
-      cfg.SaveSettings()
-
-      If Not isScanning Then Return
-
-      e.Cancel = True
-      appExit = True ' signal background loop to stop
-      scanCTS?.Cancel() ' also releases workers waiting on pause
-
-      If bkTask IsNot Nothing Then
-         ' Application.DoEvents keeps the UI responsive during the brief wait,
-         ' mirroring the original's Application.ProcessMessages loop.
-         While isScanning
-            Application.DoEvents()
-            Thread.Sleep(10)
-         End While
-      End If
-
-      Close() ' now safe — isScanning is False
-   End Sub
-
-   '-----------------------------------------------------------------------------------------------
-   ' tsBtnScan: OnClick
-   Private Sub tsBtnScan_Click(sender As Object, e As EventArgs) Handles tsBtnScan.Click
-      If isScanning Then Exit Sub
-      Dim ranges As New List(Of ParsedRange)()
-      If Not ParseMultipleRanges(txtBoxIPRange.Text, ranges) Then
-         MessageBox.Show("Invalid range")
-         Exit Sub
-      End If
-      ScanRanges(ranges)
-   End Sub
-
-   '-----------------------------------------------------------------------------------------------
-   ' tsBtnPause: OnClick (toggles Pause / Resume)
-   Private Sub tsBtnPause_Click(sender As Object, e As EventArgs) Handles tsBtnPause.Click
-      If Not isScanning Then Exit Sub
-      If pauseGate.IsSet Then
-         pauseGate.Reset()
-         tsBtnPause.Checked = True
-         pbLoad.BarColor = pbPausedColor
-         Me.Text = $"{appTitle}: Paused ({pbLoad.Value}/{pbLoad.Maximum})"
-      Else
-         pauseGate.Set()
-         tsBtnPause.Checked = False
-         pbLoad.BarColor = pbBarColor
-         Me.Text = $"{appTitle}: Scanning {pbLoad.Maximum} devices..."
-      End If
-      pbLoad.Invalidate()
-   End Sub
-
-   '-----------------------------------------------------------------------------------------------
-   ' tsBtnStop: OnClick
-   Private Sub tsBtnStop_Click(sender As Object, e As EventArgs) Handles tsBtnStop.Click
-      If Not isScanning Then Exit Sub
-      tsBtnPause.Enabled = False
-      tsBtnStop.Enabled = False
-      Me.Text = $"{appTitle}: Stopping..."
-      scanCTS.Cancel() ' in-flight pings finish, no new ones start
-   End Sub
-
-   '-----------------------------------------------------------------------------------------------
-   ' tsBtnHideOffline: OnClick
-   Private Sub tsBtnHideOffline_Click(sender As Object, e As EventArgs) Handles tsBtnHideOffline.Click
-      hideOffline = tsBtnHideOffline.Checked
-   End Sub
-
-   '-----------------------------------------------------------------------------------------------
-   ' tsBtnHideHostname: OnClick
-   Private Sub tsBtnHideHostname_Click(sender As Object, e As EventArgs) Handles tsBtnHideHostname.Click
-      hideHostname = tsBtnHideHostname.Checked
-      If hideHostname Then
-         lvDevices.Columns(2).Width = 0
-      Else
-         lvDevices.Columns(2).Width = 120
-      End If
-   End Sub
-
-   '-----------------------------------------------------------------------------------------------
-   ' tsBtnHideMAC: OnClick
-   Private Sub tsBtnHideMAC_Click(sender As Object, e As EventArgs) Handles tsBtnHideMAC.Click
-      hideMAC = tsBtnHideMAC.Checked
-      If hideMAC Then
-         lvDevices.Columns(3).Width = 0
-      Else
-         lvDevices.Columns(3).Width = 120
-      End If
-   End Sub
-
-   '-----------------------------------------------------------------------------------------------
-   ' tsBtnHideVendor: OnClick
-   Private Sub tsBtnHideVendor_Click(sender As Object, e As EventArgs) Handles tsBtnHideVendor.Click
-      hideVendor = tsBtnHideVendor.Checked
-      If hideVendor Then
-         lvDevices.Columns(4).Width = 0
-      Else
-         lvDevices.Columns(4).Width = 225
-      End If
-   End Sub
-
-   '-----------------------------------------------------------------------------------------------
-   ' tsBtnExport: OnClick (export the devices shown in lvDevices to <app folder>\Snapshots)
-   Private Sub tsBtnExport_Click(sender As Object, e As EventArgs) Handles tsBtnExport.Click
-      If lvDevices.Items.Count = 0 Then
-         MessageBox.Show(Me, "There are no devices to export.", appTitle, MessageBoxButtons.OK, MessageBoxIcon.Information)
-         Exit Sub
-      End If
-
-      Try
-         Directory.CreateDirectory(snapshotsDir) ' does nothing if it already exists
-         Using dlgSave As New SaveFileDialog()
-            dlgSave.Title = "Export Devices"
-            dlgSave.Filter = "CSV Files (*.csv)|*.csv|All Files (*.*)|*.*"
-            dlgSave.DefaultExt = "csv"
-            dlgSave.InitialDirectory = snapshotsDir
-            dlgSave.FileName = $"NetScan {DateTime.Now:yyyy-MM-dd HHmm}"
-            dlgSave.RestoreDirectory = True
-            If dlgSave.ShowDialog(Me) <> DialogResult.OK Then Exit Sub
-            ExportToCsv(dlgSave.FileName)
-         End Using
-         Me.Text = $"{appTitle}: {lvDevices.Items.Count} devices exported"
-      Catch ex As Exception
-         MessageBox.Show(Me, "Error exporting devices: " & ex.Message, appTitle, MessageBoxButtons.OK, MessageBoxIcon.Error)
-      End Try
-   End Sub
-
-   ''' <summary>Write the visible columns of the rows shown in lvDevices to a CSV file.</summary>
-   Private Sub ExportToCsv(fileName As String)
-      Const sep As String = ","
-
-      ' only the columns that are not hidden (the Hide buttons set Width = 0)
-      Dim cols = lvDevices.Columns.Cast(Of ColumnHeader)().
-                    Where(Function(c) c.Width > 0).
-                    Select(Function(c) c.Index).ToList()
-
-      Dim lines As New List(Of String)()
-      lines.Add(String.Join(sep, cols.Select(Function(i) CsvField(lvDevices.Columns(i).Text, sep))))
-      For Each item As ListViewItem In lvDevices.Items
-         lines.Add(String.Join(sep, cols.Select(Function(i) CsvField(If(i < item.SubItems.Count, item.SubItems(i).Text, ""), sep))))
-      Next
-
-      File.WriteAllLines(fileName, lines, New System.Text.UTF8Encoding(True)) ' BOM: Excel detects UTF-8
-   End Sub
-
-   ''' <summary>Quote a CSV field if it contains the separator, a quote or a line break.</summary>
-   Private Shared Function CsvField(value As String, sep As String) As String
-      If value.Contains(sep) OrElse value.IndexOfAny({""""c, ControlChars.Cr, ControlChars.Lf}) >= 0 Then
-         Return """" & value.Replace("""", """""") & """"
-      End If
-      Return value
-   End Function
-
-   '-----------------------------------------------------------------------------------------------
-   ' Search: the toolbar box (any column) AND the column filter boxes (that column), case-insensitive
-
-   ''' <summary>A snapshot of the search box and the column filters.</summary>
-   Private NotInheritable Class SearchFilter
-      Private ReadOnly anyColumn As String
-      Private ReadOnly columns As String() ' columns(i) filters SubItems(i); "" = no filter
-      Public ReadOnly IsEmpty As Boolean
-
-      Public Sub New(anyColumn As String, columns As String())
-         Me.anyColumn = anyColumn
-         Me.columns = columns
-         IsEmpty = anyColumn.Length = 0 AndAlso columns.All(Function(c) c.Length = 0)
-      End Sub
-
-      Private Shared Function Contains(text As String, part As String) As Boolean
-         Return text.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0
-      End Function
-
-      Public Function Matches(item As ListViewItem) As Boolean
-         If IsEmpty Then Return True
-         For i As Integer = 0 To columns.Length - 1
-            If columns(i).Length = 0 Then Continue For
-            If i >= item.SubItems.Count OrElse Not Contains(item.SubItems(i).Text, columns(i)) Then Return False
-         Next
-         If anyColumn.Length = 0 Then Return True
-         For Each subItem As ListViewItem.ListViewSubItem In item.SubItems ' SubItems(0) is the item text (Status)
-            If Contains(subItem.Text, anyColumn) Then Return True
-         Next
-         Return False
-      End Function
-   End Class
-
-   Private Function CurrentFilter() As SearchFilter
-      Dim columns As String() = If(filterRow Is Nothing, Array.Empty(Of String)(),
-                                   filterRow.Boxes.Select(Function(tb) tb.Text.Trim()).ToArray())
-      Return New SearchFilter(tsTxtBoxSearch.Text.Trim(), columns)
-   End Function
-
-   ''' <summary>Rebuild lvDevices from allItems, keeping only the items that match the search and column filters.</summary>
-   Private Sub ApplySearchFilter()
-      Dim filter = CurrentFilter()
-      lvDevices.BeginUpdate()
-      Try
-         lvDevices.Items.Clear()
-         lvDevices.Items.AddRange(allItems.Where(Function(i) filter.Matches(i)).ToArray())
-         ApplyRowColors(lvDevices)
-      Finally
-         lvDevices.EndUpdate()
-      End Try
-   End Sub
-
-   ''' <summary>After a scan updates an item: show or hide it if it now (un)matches the filters.</summary>
-   Private Sub RefreshSearchMatch(item As ListViewItem)
-      Dim filter = CurrentFilter()
-      If filter.IsEmpty Then Return ' no filter: every item is already shown
-      Dim isShown = item.ListView IsNot Nothing
-      Dim shouldShow = filter.Matches(item)
-      If shouldShow = isShown Then Return
-      If shouldShow Then
-         ApplySearchFilter() ' re-insert at its original position
-      Else
-         lvDevices.Items.Remove(item)
-         ApplyRowColors(lvDevices)
-      End If
-   End Sub
-
-   Private Sub tsTxtBoxSearch_TextChanged(sender As Object, e As EventArgs) Handles tsTxtBoxSearch.TextChanged
-      ApplySearchFilter()
-   End Sub
-
-   Private Sub tsTxtBoxSearch_KeyDown(sender As Object, e As KeyEventArgs) Handles tsTxtBoxSearch.KeyDown
-      HandleSearchKeys(tsTxtBoxSearch.TextBox, e)
-   End Sub
-
-   ''' <summary>Esc clears a search/filter box; Enter is swallowed (no beep, filtering is live).</summary>
-   Private Sub HandleSearchKeys(tb As TextBox, e As KeyEventArgs)
-      If e.KeyCode = Keys.Escape OrElse e.KeyCode = Keys.Enter Then
-         If e.KeyCode = Keys.Escape Then tb.Clear()
-         e.Handled = True
-         e.SuppressKeyPress = True
-      End If
-   End Sub
-
-   ''' <summary>Grey placeholder text in an empty TextBox (TextBox.PlaceholderText does not exist on net48).
-   ''' Set again whenever the handle is re-created.</summary>
-   Private Sub SetCueBanner(tb As TextBox, text As String)
-      AddHandler tb.HandleCreated, Sub() SendMessage(tb.Handle, EM_SETCUEBANNER, New IntPtr(1), text)
-      If tb.IsHandleCreated Then SendMessage(tb.Handle, EM_SETCUEBANNER, New IntPtr(1), text)
-   End Sub
-
-   '-----------------------------------------------------------------------------------------------
-   ' contextMnuIP_rescan: OnClick
-   Private Sub contextMnuIP_rescan_Click(sender As Object, e As EventArgs) Handles contextMnuIP_rescan.Click
-      ScanLocalIP()
-   End Sub
-
-   '-----------------------------------------------------------------------------------------------
-   ' contextMnuIP_SaveAsPreset: OnClick
-   Private Sub contextMnuIP_SaveAsPreset_Click(sender As Object, e As EventArgs) Handles contextMnuIP_SaveAsPreset.Click
-      Try
-         Directory.CreateDirectory(presetsDir) ' does nothing if it already exists
-         Using dlgSave As New SaveFileDialog()
-            dlgSave.Title = "Save Preset"
-            dlgSave.Filter = PresetFilter
-            dlgSave.DefaultExt = PresetExt
-            dlgSave.InitialDirectory = PresetStartDir()
-            If lastPreset IsNot Nothing Then dlgSave.FileName = Path.GetFileName(lastPreset)
-            dlgSave.RestoreDirectory = True
-            If dlgSave.ShowDialog(Me) <> DialogResult.OK Then Exit Sub
-            File.WriteAllText(dlgSave.FileName, txtBoxIPRange.Text)
-            lastPreset = dlgSave.FileName
-         End Using
-      Catch ex As Exception
-         MessageBox.Show(Me, "Error saving preset: " & ex.Message, appTitle, MessageBoxButtons.OK, MessageBoxIcon.Error)
-      End Try
-   End Sub
-
-   ''' <summary>Folder the preset dialogs open in: where the last preset was, else the Presets folder.</summary>
-   Private Function PresetStartDir() As String
-      If lastPreset IsNot Nothing Then
-         Dim dir = Path.GetDirectoryName(lastPreset)
-         If Directory.Exists(dir) Then Return dir
-      End If
-      Return presetsDir
-   End Function
-
-   '-----------------------------------------------------------------------------------------------
-   ' contextMnuIP_LoadPreset: OnClick
-   Private Sub contextMnuIP_LoadPreset_Click(sender As Object, e As EventArgs) Handles contextMnuIP_LoadPreset.Click
-      Using dlgOpen As New OpenFileDialog()
-         dlgOpen.Title = "Load Preset"
-         dlgOpen.Filter = PresetFilter
-         dlgOpen.DefaultExt = PresetExt
-         dlgOpen.InitialDirectory = PresetStartDir()
-         If lastPreset IsNot Nothing Then dlgOpen.FileName = Path.GetFileName(lastPreset)
-         dlgOpen.RestoreDirectory = True
-         If dlgOpen.ShowDialog(Me) <> DialogResult.OK Then Exit Sub
-         Try
-            txtBoxIPRange.Text = File.ReadAllText(dlgOpen.FileName)
-            lastPreset = dlgOpen.FileName
-         Catch ex As Exception
-            MessageBox.Show(Me, "Error loading preset: " & ex.Message, appTitle, MessageBoxButtons.OK, MessageBoxIcon.Error)
-         End Try
-      End Using
-   End Sub
-
-   Private Sub tsBtn_ItemClicked(sender As Object, e As ToolStripItemClickedEventArgs) Handles tsBtn.ItemClicked
-
-   End Sub
 End Class

@@ -1,7 +1,7 @@
 '--------------------------------------------------------------------------------------------------
-' libTheme: current theme, applying it to forms and controls, drawing helpers
+' NetScan: libTheme: current theme, applying it to forms and controls, drawing helpers
 '    © 2026 Remus Rigo
-'       v1.0.20261210
+'       v1.0.20261224
 '--------------------------------------------------------------------------------------------------
 
 Imports System.Drawing.Drawing2D
@@ -313,13 +313,26 @@ Public Module libTheme
 
    '-----------------------------------------------------------------------------------------------
    ' GroupBox: paint over the native frame (always drawn in the system color) with a themed one
+   ' A glyph at the start of the title (e.g. GlyphGlobe & " IP Range") is drawn with the icon font
    Private Sub GroupBox_Paint(sender As Object, e As PaintEventArgs)
       Dim t As Theme = CurrentTheme
       Dim grp As GroupBox = DirectCast(sender, GroupBox)
       Dim g As Graphics = e.Graphics
       g.Clear(grp.BackColor)
 
-      Dim textSize As Size = TextRenderer.MeasureText(g, grp.Text, grp.Font, Size.Empty, TextFormatFlags.NoPadding)
+      ' split the title into glyph and text (icon fonts use the private use area, E000-F8FF)
+      Dim glyph As String = ""
+      Dim caption As String = grp.Text
+      If caption.Length > 0 AndAlso AscW(caption(0)) >= &HE000 AndAlso AscW(caption(0)) <= &HF8FF Then
+         glyph = caption.Substring(0, 1)
+         caption = caption.Substring(1).TrimStart()
+      End If
+
+      Dim iconFont As Font = GlyphFont(grp.Font.SizeInPoints)
+      Dim textSize As Size = TextRenderer.MeasureText(g, caption, grp.Font, Size.Empty, TextFormatFlags.NoPadding)
+      Dim glyphWidth As Integer = 0
+      If glyph.Length > 0 Then glyphWidth = TextRenderer.MeasureText(g, glyph, iconFont, Size.Empty, TextFormatFlags.NoPadding).Width + 4
+
       Dim top As Integer = textSize.Height \ 2
       g.SmoothingMode = SmoothingMode.AntiAlias
       Using path As GraphicsPath = RoundedRect(New RectangleF(0.5F, top + 0.5F, grp.Width - 1, grp.Height - top - 1), 4), pen As New Pen(t.CardBorder)
@@ -327,11 +340,15 @@ Public Module libTheme
       End Using
 
       If grp.Text.Length > 0 Then
-         Dim textRect As New Rectangle(6, 0, textSize.Width + 4, textSize.Height)
+         Dim titleRect As New Rectangle(6, 0, glyphWidth + textSize.Width + 4, textSize.Height)
          Using bg As New SolidBrush(grp.BackColor)
-            g.FillRectangle(bg, textRect)
+            g.FillRectangle(bg, titleRect)
          End Using
-         TextRenderer.DrawText(g, grp.Text, grp.Font, textRect, t.Text, TextFormatFlags.HorizontalCenter Or TextFormatFlags.Top Or TextFormatFlags.NoPrefix)
+         Dim flags As TextFormatFlags = TextFormatFlags.Left Or TextFormatFlags.VerticalCenter Or TextFormatFlags.NoPrefix Or TextFormatFlags.NoPadding
+         If glyph.Length > 0 Then
+            TextRenderer.DrawText(g, glyph, iconFont, New Rectangle(8, 0, glyphWidth, textSize.Height), t.Text, flags)
+         End If
+         TextRenderer.DrawText(g, caption, grp.Font, New Rectangle(8 + glyphWidth, 0, textSize.Width + 2, textSize.Height), t.Text, flags)
       End If
    End Sub
 

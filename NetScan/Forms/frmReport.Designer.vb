@@ -22,9 +22,29 @@ Partial Class frmReport
    'Do not modify it using the code editor.
    <System.Diagnostics.DebuggerStepThrough()> _
    Private Sub InitializeComponent()
-      components = New System.ComponentModel.Container
-      Me.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font
-      Me.ClientSize = New System.Drawing.Size(800, 450)
-      Me.Text = "frmReport"
+      lvReport = New ListView()
+      SuspendLayout()
+      ' 
+      ' lvReport
+      ' 
+      lvReport.Anchor = AnchorStyles.Top Or AnchorStyles.Bottom Or AnchorStyles.Left Or AnchorStyles.Right
+      lvReport.Location = New Point(12, 12)
+      lvReport.Name = "lvReport"
+      lvReport.Size = New Size(860, 437)
+      lvReport.TabIndex = 0
+      lvReport.UseCompatibleStateImageBehavior = False
+      ' 
+      ' frmReport
+      ' 
+      AutoScaleDimensions = New SizeF(7F, 15F)
+      AutoScaleMode = AutoScaleMode.Font
+      ClientSize = New Size(884, 461)
+      Controls.Add(lvReport)
+      Name = "frmReport"
+      StartPosition = FormStartPosition.CenterParent
+      Text = "frmReport"
+      ResumeLayout(False)
    End Sub
+
+   Friend WithEvents lvReport As ListView
 End Class

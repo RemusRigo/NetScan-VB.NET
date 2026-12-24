@@ -56,7 +56,10 @@ See the [User's Guide](Users%20Guide.md) for downloads, runtimes, installation a
 
 ## 🗺️ Roadmap
 
+* 2026-12-23: Add: Implement AutoSnapshots: scan network at a given time and save snapshots
+* 2026-12-23: Add: Implement Report: compare snapshots (.csv files)
 * 2026-12-23: Add: Export found devices to .CSV file
+* 2026-12-17: Add: Filter under the ListView's Header row
 * 2026-12-10: Mod: Implement new UI & Skin
 * 2026-11-26: Fix: IDE error for multiple frameworks
 * 2026-11-26: Add: .NET 4.8 framework
