@@ -46,29 +46,48 @@ Module libIP
       Dim lastDotIdx = leftStr.LastIndexOf("."c)
       If lastDotIdx = -1 Then Return False
 
-      result.BaseIP = leftStr.Substring(0, lastDotIdx)
+      Dim octets = leftStr.Substring(0, lastDotIdx).Split("."c)
+      If octets.Length <> 3 Then Return False
+      For i = 0 To 2
+         Dim octet As Integer
+         If Not TryParseOctet(octets(i), octet) Then Return False
+         octets(i) = octet.ToString()
+      Next
+      result.BaseIP = String.Join(".", octets)
       Dim minStr = leftStr.Substring(lastDotIdx + 1)
 
-      If Not Integer.TryParse(minStr, result.MinIP) Then Return False
-      If Not Integer.TryParse(maxStr, result.MaxIP) Then Return False
+      If Not TryParseOctet(minStr, result.MinIP) Then Return False
+      If Not TryParseOctet(maxStr, result.MaxIP) Then Return False
 
       If result.MinIP > result.MaxIP Then Return False
       result.Total = (result.MaxIP - result.MinIP) + 1
       Return True
    End Function
 
+   ''' <summary>One part of an IP address: digits only, 0 to 255.</summary>
+   Private Function TryParseOctet(text As String, ByRef value As Integer) As Boolean
+      Return Integer.TryParse(text.Trim(), Globalization.NumberStyles.None, Globalization.CultureInfo.InvariantCulture, value) AndAlso value <= 255
+   End Function
+
    '-----------------------------------------------------------------------------------------------
    ' ParseMultipleRanges
-   Public Function ParseMultipleRanges(input As String, ByRef results As List(Of ParsedRange)) As Boolean
+   ''' <summary>Parses one range per line; empty lines are skipped.
+   ''' When it returns False, badLine is the first line that is not valid (from 1), or 0 if there are no ranges.
+   ''' </summary>
+   Public Function ParseMultipleRanges(input As String, ByRef results As List(Of ParsedRange), Optional ByRef badLine As Integer = 0) As Boolean
       results = New List(Of ParsedRange)()
+      badLine = 0
+      Dim lineNo = 0
 
       'For Each part In input.Split(","c)
-      For Each part In input.Split({vbCrLf, vbLf, vbCr}, StringSplitOptions.RemoveEmptyEntries)
+      For Each part In input.Split({vbCrLf, vbLf, vbCr}, StringSplitOptions.None) ' empty lines count for lineNo
+         lineNo += 1
          Dim trimmed = part.Trim()
          If trimmed = "" Then Continue For
 
          Dim parsed As New ParsedRange()
          If Not ParseRangeStr(trimmed, parsed) Then
+            badLine = lineNo
             Return False ' one bad range fails the whole batch
          End If
          results.Add(parsed)

@@ -18,6 +18,7 @@ Public Module libTheme
    Private ReadOnly themedListViews As New HashSet(Of ListView)
    Private ReadOnly themedGroupBoxes As New HashSet(Of GroupBox)
    Private ReadOnly themedListBoxes As New HashSet(Of ListBox)
+   Private ReadOnly themedUpDowns As New HashSet(Of NumericUpDown)
    Private ReadOnly headerFillers As New Dictionary(Of ListView, HeaderFiller)
    Private ReadOnly headerBands As New Dictionary(Of ListView, Integer) ' filter row height under the titles
 
@@ -69,6 +70,17 @@ Public Module libTheme
             If TypeOf root Is TextBox Then DirectCast(root, TextBox).BorderStyle = BorderStyle.None
             If root.IsHandleCreated Then SetWindowTheme(root.Handle, If(t.IsDark, "DarkMode_Explorer", "Explorer"), Nothing) ' scrollbars
             If root.ContextMenuStrip IsNot Nothing Then root.ContextMenuStrip.Renderer = toolStripRenderer
+
+         Case TypeOf root Is NumericUpDown ' its text box is a child control, themed by the loop below
+            Dim num As NumericUpDown = DirectCast(root, NumericUpDown)
+            num.BackColor = t.Card
+            num.ForeColor = t.Text
+            num.BorderStyle = BorderStyle.None
+            If themedUpDowns.Add(num) Then
+               AddHandler num.Controls(0).Paint, AddressOf UpDownButtons_Paint ' Controls(0) = the arrow buttons
+               AddHandler num.Disposed, Sub(sender, e) themedUpDowns.Remove(DirectCast(sender, NumericUpDown))
+            End If
+            num.Invalidate(True)
 
          Case TypeOf root Is ListBox
             Dim lb As ListBox = DirectCast(root, ListBox)
@@ -124,6 +136,23 @@ Public Module libTheme
       For Each child As Control In root.Controls
          ApplyTheme(child)
       Next
+   End Sub
+
+   '-----------------------------------------------------------------------------------------------
+   ' NumericUpDown: paint over the native arrow buttons (always light) with themed ones
+   Private Sub UpDownButtons_Paint(sender As Object, e As PaintEventArgs)
+      Dim t As Theme = CurrentTheme
+      Dim btns As Control = DirectCast(sender, Control)
+      Dim half As Integer = btns.Height \ 2
+      Dim x As Single = btns.Width / 2.0F
+      e.Graphics.Clear(t.Card)
+      e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
+      Using pen As New Pen(If(btns.Enabled, t.Text, t.Track))
+         Dim y As Single = half / 2.0F
+         e.Graphics.DrawLines(pen, {New PointF(x - 3, y + 1.5F), New PointF(x, y - 1.5F), New PointF(x + 3, y + 1.5F)})
+         y += half
+         e.Graphics.DrawLines(pen, {New PointF(x - 3, y - 1.5F), New PointF(x, y + 1.5F), New PointF(x + 3, y - 1.5F)})
+      End Using
    End Sub
 
    '-----------------------------------------------------------------------------------------------

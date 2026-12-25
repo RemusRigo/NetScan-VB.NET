@@ -86,11 +86,12 @@ Enter one range per line, in the form `first-three-octets.from-to`:
 10.0.0.100-150
 ```
 
-Only the last octet can be a range. If any line is not valid, the scan doesn't start and *Invalid range* is shown.
+Only the last octet can be a range, and every number must be from 0 to 255. The line under the box shows how many
+ranges and addresses will be scanned, or the first line that is not valid (the scan doesn't start until it is fixed).
 
-Right-click the **IP Range** box for more options:
+Use the buttons above the box, or right-click it, for more options (**Ctrl+Z** in the box undoes *Rescan* and *Load preset*):
 
-|Menu|Description|
+|Option|Description|
 |-|-|
 |**Rescan**|Fill the box again with the local networks of all active network interfaces|
 |**Save as preset**|Save the current ranges to a `.preset` file|

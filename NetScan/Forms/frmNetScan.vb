@@ -1,7 +1,7 @@
 ﻿'--------------------------------------------------------------------------------------------------
 ' NetScan: frmNetScan.vb: Main form
 '    © 2026 Remus Rigo
-'       v1.2.20261224
+'       v1.2.20261225
 '--------------------------------------------------------------------------------------------------
 
 Imports System.IO
@@ -17,14 +17,6 @@ Public Class frmNetScan
 
    ' Theme switch (right side of the toolbar)
    Private WithEvents tsBtnTheme As ToolStripButton
-
-   ' Load/Save settings
-   Private cfg As New AppSettings()
-   Private presetsDir As String = Path.Combine(Application.StartupPath, "Presets")
-   Private snapshotsDir As String = Path.Combine(Application.StartupPath, "Snapshots")
-   Private Const PresetExt As String = "preset"
-   Private Const PresetFilter As String = "Preset Files (*.preset)|*.preset|All Files (*.*)|*.*"
-   Private lastPreset As String ' full path of the last preset loaded or saved (session only)
 
    ' Percent ProgressBar
    Private pbLoad As rrProgressBar
@@ -52,6 +44,7 @@ Public Class frmNetScan
    Private WithEvents tmrAutoSnap As New System.Windows.Forms.Timer()
    Private autoSnapName As String             ' file name without date and extension, read when the button is pressed
    Private saveThisScan As Boolean = False    ' save the running scan when it completes
+   Private nextSnapTime As DateTime           ' next tick of tmrAutoSnap, shown in lblSnapInfo
 
    ' Search: every scanned item lives here; lvDevices shows only the ones matching tsTxtBoxSearch
    Private ReadOnly allItems As New List(Of ListViewItem)()
@@ -108,6 +101,11 @@ Public Class frmNetScan
       SetGlyph(tsBtnReport, GlyphReport)
       txbtnAutoSnap.ToolTipText = "Automatic snapshots"
       SetGlyph(txbtnAutoSnap, GlyphTimer)
+
+      ' IP range buttons (smaller than the main toolbar)
+      SetGlyph(tsBtnIPRescan, GlyphRefresh, 11, 28, 25)
+      SetGlyph(tsBtnIPLoadPreset, GlyphOpen, 11, 28, 25)
+      SetGlyph(tsBtnIPSavePreset, GlyphSave, 11, 28, 25)
 
       ' auto snapshots: 1 minute to 24 hours
       numUpDownMinutes.Maximum = 1440
@@ -186,10 +184,12 @@ Public Class frmNetScan
       ' IP range: the saved one (NetScan.cfg, loaded above with the theme), else the local networks
       Dim exePath = Application.ExecutablePath
       If Not String.IsNullOrWhiteSpace(cfg.IPRange) Then
-         txtBoxIPRange.Text = cfg.IPRange
+         SetRangeText(cfg.IPRange)
       Else
          ScanLocalIP()
       End If
+      UpdateRangeInfo() ' after ApplyTheme, which resets the label colors
+      UpdateSnapInfo()
 
       ' Load OIU file
       Dim csvFile As String = Path.Combine(Path.GetDirectoryName(exePath), "oui.csv")
@@ -245,8 +245,10 @@ Public Class frmNetScan
    Private Sub tsBtnScan_Click(sender As Object, e As EventArgs) Handles tsBtnScan.Click
       If isScanning Then Exit Sub
       Dim ranges As New List(Of ParsedRange)()
-      If Not ParseMultipleRanges(txtBoxIPRange.Text, ranges) Then
-         MessageBox.Show("Invalid range")
+      Dim badLine As Integer
+      If Not ParseMultipleRanges(txtBoxIPRange.Text, ranges, badLine) Then
+         MessageBox.Show(Me, InvalidRangeText(badLine) & ".", appTitle, MessageBoxButtons.OK, MessageBoxIcon.Information)
+         txtBoxIPRange.Focus()
          Exit Sub
       End If
       ScanRanges(ranges)
@@ -357,9 +359,8 @@ Public Class frmNetScan
    End Sub
 
    Private Sub StartAutoSnap()
-      Dim name = txtBoxSnapFileName.Text.Trim()
-      If name.EndsWith(".csv", StringComparison.OrdinalIgnoreCase) Then name = name.Substring(0, name.Length - 4).Trim()
-      If name = "" OrElse name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 Then
+      Dim name = SnapBaseName()
+      If name = "" Then
          MessageBox.Show(Me, "Enter a valid file name for the snapshots (without a folder).", appTitle, MessageBoxButtons.OK, MessageBoxIcon.Information)
          txtBoxSnapFileName.Focus()
          Exit Sub
@@ -367,6 +368,7 @@ Public Class frmNetScan
 
       autoSnapName = name
       tmrAutoSnap.Interval = CInt(numUpDownMinutes.Value) * 60 * 1000
+      nextSnapTime = DateTime.Now.AddMilliseconds(tmrAutoSnap.Interval)
       SetAutoSnapState(True)
       If isScanning Then
          saveThisScan = True ' the running scan becomes the first snapshot
@@ -384,17 +386,46 @@ Public Class frmNetScan
       txbtnAutoSnap.Checked = active
       txtBoxSnapFileName.Enabled = Not active
       numUpDownMinutes.Enabled = Not active
+      UpdateSnapInfo()
+   End Sub
+
+   ''' <summary>The snapshot file name without ".csv", or "" if it is not a valid file name.</summary>
+   Private Function SnapBaseName() As String
+      Dim name = txtBoxSnapFileName.Text.Trim()
+      If name.EndsWith(".csv", StringComparison.OrdinalIgnoreCase) Then name = name.Substring(0, name.Length - 4).Trim()
+      Return If(name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0, "", name)
+   End Function
+
+   ''' <summary>Line under the snapshot settings: the next scan while active, else how the files will be named.</summary>
+   Private Sub UpdateSnapInfo()
+      Dim name = SnapBaseName()
+      Dim isActive = txbtnAutoSnap.Checked
+      If isActive Then
+         lblSnapInfo.Text = $"Active, next scan at {nextSnapTime:HH:mm}"
+      ElseIf name = "" Then
+         lblSnapInfo.Text = "Not a valid file name"
+      Else
+         lblSnapInfo.Text = $"Saved as:{vbCrLf}{name} yyyy-MM-dd HHmm.csv"
+      End If
+      lblSnapInfo.ForeColor = If(isActive, CurrentTheme.Accent, If(name = "", CurrentTheme.ErrorText, CurrentTheme.TextSecondary))
+   End Sub
+
+   Private Sub txtBoxSnapFileName_TextChanged(sender As Object, e As EventArgs) Handles txtBoxSnapFileName.TextChanged
+      UpdateSnapInfo()
    End Sub
 
    Private Sub tmrAutoSnap_Tick(sender As Object, e As EventArgs) Handles tmrAutoSnap.Tick
+      nextSnapTime = DateTime.Now.AddMilliseconds(tmrAutoSnap.Interval)
+      UpdateSnapInfo()
       If Not isScanning Then AutoSnapScan() ' the previous scan is still running (or paused): skip this one
    End Sub
 
    Private Sub AutoSnapScan()
       Dim ranges As New List(Of ParsedRange)()
-      If Not ParseMultipleRanges(txtBoxIPRange.Text, ranges) Then
+      Dim badLine As Integer
+      If Not ParseMultipleRanges(txtBoxIPRange.Text, ranges, badLine) Then
          StopAutoSnap()
-         MessageBox.Show(Me, "Invalid range: auto snapshots stopped.", appTitle, MessageBoxButtons.OK, MessageBoxIcon.Warning)
+         MessageBox.Show(Me, InvalidRangeText(badLine) & ": auto snapshots stopped.", appTitle, MessageBoxButtons.OK, MessageBoxIcon.Warning)
          Exit Sub
       End If
       saveThisScan = True
@@ -478,6 +509,8 @@ Public Class frmNetScan
    Private Sub OnThemeChanged(sender As Object, e As EventArgs)
       UpdateThemeButton()
       ApplyTheme(Me)
+      UpdateRangeInfo() ' ApplyTheme resets the label colors
+      UpdateSnapInfo()
    End Sub
 
 
@@ -543,13 +576,13 @@ Public Class frmNetScan
 
    '-----------------------------------------------------------------------------------------------
    ' contextMnuIP_rescan: OnClick
-   Private Sub contextMnuIP_rescan_Click(sender As Object, e As EventArgs) Handles contextMnuIP_rescan.Click
+   Private Sub contextMnuIP_rescan_Click(sender As Object, e As EventArgs) Handles contextMnuIP_rescan.Click, tsBtnIPRescan.Click
       ScanLocalIP()
    End Sub
 
    '-----------------------------------------------------------------------------------------------
    ' contextMnuIP_SaveAsPreset: OnClick
-   Private Sub contextMnuIP_SaveAsPreset_Click(sender As Object, e As EventArgs) Handles contextMnuIP_SaveAsPreset.Click
+   Private Sub contextMnuIP_SaveAsPreset_Click(sender As Object, e As EventArgs) Handles contextMnuIP_SaveAsPreset.Click, tsBtnIPSavePreset.Click
       Try
          Directory.CreateDirectory(presetsDir) ' does nothing if it already exists
          Using dlgSave As New SaveFileDialog()
@@ -579,7 +612,7 @@ Public Class frmNetScan
 
    '-----------------------------------------------------------------------------------------------
    ' contextMnuIP_LoadPreset: OnClick
-   Private Sub contextMnuIP_LoadPreset_Click(sender As Object, e As EventArgs) Handles contextMnuIP_LoadPreset.Click
+   Private Sub contextMnuIP_LoadPreset_Click(sender As Object, e As EventArgs) Handles contextMnuIP_LoadPreset.Click, tsBtnIPLoadPreset.Click
       Using dlgOpen As New OpenFileDialog()
          dlgOpen.Title = "Load Preset"
          dlgOpen.Filter = PresetFilter
@@ -589,7 +622,7 @@ Public Class frmNetScan
          dlgOpen.RestoreDirectory = True
          If dlgOpen.ShowDialog(Me) <> DialogResult.OK Then Exit Sub
          Try
-            txtBoxIPRange.Text = File.ReadAllText(dlgOpen.FileName)
+            SetRangeText(File.ReadAllText(dlgOpen.FileName))
             lastPreset = dlgOpen.FileName
          Catch ex As Exception
             MessageBox.Show(Me, "Error loading preset: " & ex.Message, appTitle, MessageBoxButtons.OK, MessageBoxIcon.Error)
@@ -607,13 +640,15 @@ Public Class frmNetScan
       txtBoxIPRange.ReadOnly = scanning
       contextMnuIP_rescan.Enabled = Not scanning
       contextMnuIP_LoadPreset.Enabled = Not scanning
+      tsBtnIPRescan.Enabled = Not scanning
+      tsBtnIPLoadPreset.Enabled = Not scanning
       tsBtnExport.Enabled = Not scanning ' a mid-scan export would contain "Pending" rows
    End Sub
 
    '-----------------------------------------------------------------------------------------------
    ' ScanLocalIP: scans local network interfaces and populates the IP range textbox
    Private Sub ScanLocalIP()
-      txtBoxIPRange.Clear()
+      Dim ranges As New List(Of String)()
       For Each ni In NetworkInterface.GetAllNetworkInterfaces()
          If ni.OperationalStatus <> OperationalStatus.Up Then Continue For
 
@@ -622,10 +657,41 @@ Public Class frmNetScan
                Not IPAddress.IsLoopback(ip.Address) AndAlso ' skip loopback (127.0.0.1)    
                Not ip.ToString().StartsWith("169.254.") Then ' skip Link-local/APIPA (169.254.x.x)
 
-               txtBoxIPRange.AppendText(IPToRange(ip.Address.ToString) & vbCrLf)
+               ranges.Add(IPToRange(ip.Address.ToString))
             End If
          Next
       Next
+      SetRangeText(String.Join(vbCrLf, ranges))
+   End Sub
+
+   '-----------------------------------------------------------------------------------------------
+   ' SetRangeText: replace all ranges; Ctrl+Z in the box brings the previous ones back
+   Private Sub SetRangeText(text As String)
+      txtBoxIPRange.SelectAll()
+      txtBoxIPRange.Paste(text.Replace(vbCrLf, vbLf).Replace(vbLf, vbCrLf)) ' unlike .Text, this keeps the undo buffer
+   End Sub
+
+   ''' <summary>Line under the IP ranges: how much will be scanned, or the first line that is not valid.</summary>
+   Private Sub UpdateRangeInfo()
+      Dim ranges As New List(Of ParsedRange)()
+      Dim badLine As Integer
+      Dim isValid = ParseMultipleRanges(txtBoxIPRange.Text, ranges, badLine)
+      If isValid Then
+         Dim total = ranges.Sum(Function(r) r.Total)
+         lblIPRangeInfo.Text = $"{ranges.Count} {If(ranges.Count = 1, "range", "ranges")}, {total:N0} {If(total = 1, "address", "addresses")}"
+      Else
+         lblIPRangeInfo.Text = InvalidRangeText(badLine)
+      End If
+      lblIPRangeInfo.ForeColor = If(isValid, CurrentTheme.TextSecondary, CurrentTheme.ErrorText)
+   End Sub
+
+   ''' <summary>badLine: from ParseMultipleRanges, 0 = the box is empty.</summary>
+   Private Shared Function InvalidRangeText(badLine As Integer) As String
+      Return If(badLine = 0, "No IP range entered", $"Line {badLine} is not a valid range")
+   End Function
+
+   Private Sub txtBoxIPRange_TextChanged(sender As Object, e As EventArgs) Handles txtBoxIPRange.TextChanged
+      UpdateRangeInfo()
    End Sub
 
    '-----------------------------------------------------------------------------------------------

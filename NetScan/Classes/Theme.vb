@@ -19,6 +19,7 @@ Public Class Theme
    Public Property TextSecondary As Color
    Public Property Accent As Color
    Public Property AccentText As Color       ' text on an Accent background
+   Public Property ErrorText As Color        ' invalid input
    Public Property Hover As Color
    Public Property Selected As Color
    Public Property Track As Color            ' progress bar track
@@ -38,6 +39,7 @@ Public Class Theme
       .TextSecondary = Color.FromArgb(95, 95, 95),
       .Accent = Color.FromArgb(0, 103, 192),
       .AccentText = Color.White,
+      .ErrorText = Color.FromArgb(196, 43, 28),
       .Hover = Color.FromArgb(226, 226, 226),
       .Selected = Color.FromArgb(221, 221, 221),
       .Track = Color.FromArgb(204, 204, 204)
@@ -53,6 +55,7 @@ Public Class Theme
       .TextSecondary = Color.FromArgb(166, 166, 166),
       .Accent = Color.FromArgb(76, 194, 255),
       .AccentText = Color.Black,
+      .ErrorText = Color.FromArgb(255, 153, 164),
       .Hover = Color.FromArgb(45, 45, 45),
       .Selected = Color.FromArgb(53, 53, 53),
       .Track = Color.FromArgb(74, 74, 74)

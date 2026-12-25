@@ -14,16 +14,17 @@ NetScan: A network scanner utility
 
 ## ✨ Features
 
-* Detects the local IPv4 networks of all active network interfaces (ignores loopback, inactive interfaces, IPv6 and Link-local/APIPA 169.254.x.x)
-* Scan multiple IP ranges at once (one range per line)
-* Save/Load IP ranges as presets
+* App is portable (saves settings to .cfg file), it just needs the runtime dlls (see [User's Guide](Users%20Guide.md))
+* Scan multiple IP ranges at once (one range per line) and verify of ranges are valid
 * Display online/offline status of every IP
-* Display/hide Hostname
-* Display/hide MAC Address
-* Display/hide Vendor (offline lookup, IEEE OUI table)
-* Display TTL and the probable device OS
-* Hide offline IP's
+* Show/hide columns: Hostname, MAC Address, Vendor
+* Display TTL and the type of device by it
 * Pause/Stop scanning (on pause current threads continue and no new ones will start)
+* Detects the local IPv4 networks of all active network interfaces (ignores loopback, inactive interfaces, IPv6 and Link-local/APIPA 169.254.x.x)
+* Save/Load IP ranges as presets
+* Save snapshots of current scan
+* Create automatic snapshots every ## minutes
+* Report: Compare snapshots, and export restults
 
 
 
@@ -56,6 +57,9 @@ See the [User's Guide](Users%20Guide.md) for downloads, runtimes, installation a
 
 ## 🗺️ Roadmap
 
+* 2026-12-25: Add: Export Report (snapshot comparison) to .csv file
+* 2026-12-24: Add: Failsafe: check ranges, if not valid display error
+* 2026-12-24: Mod: Some small changes in the UI
 * 2026-12-23: Add: Implement AutoSnapshots: scan network at a given time and save snapshots
 * 2026-12-23: Add: Implement Report: compare snapshots (.csv files)
 * 2026-12-23: Add: Export found devices to .CSV file

@@ -1,5 +1,5 @@
 ﻿'--------------------------------------------------------------------------------------------------
-' NetScan: libUtilities.vb: utility functions for NetScan
+' NetScan: libUtilities.vb: utility functions
 '    © 2026 Remus Rigo
 '       v1.0.20261224
 '--------------------------------------------------------------------------------------------------
@@ -12,6 +12,12 @@ Module libUtilities
       Selected
       Checked
    End Enum
+
+   '-----------------------------------------------------------------------------------------------
+   ' FormatTime: format a DateTime as "2026-12-20 09:00" or "2026-12-20 09:00:15" if it has seconds.
+   Public Function FormatTime(t As DateTime) As String
+      Return t.ToString(If(t.Second = 0, "yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss"))
+   End Function
 
    '-----------------------------------------------------------------------------------------------
    ' SelectRows: select or deselect all rows shown in lvDevices (used by the right-click menu)

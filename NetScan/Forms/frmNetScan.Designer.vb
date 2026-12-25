@@ -39,12 +39,18 @@ Partial Class frmNetScan
       txbtnAutoSnap = New ToolStripButton()
       scNetScan = New SplitContainer()
       grpBoxAutoSnaphot = New GroupBox()
+      lblSnapInfo = New Label()
       lblMinutes = New Label()
       lblFileName = New Label()
       numUpDownMinutes = New NumericUpDown()
       txtBoxSnapFileName = New TextBox()
       grpBoxIPRange = New GroupBox()
       txtBoxIPRange = New TextBox()
+      lblIPRangeInfo = New Label()
+      tsIPRange = New ToolStrip()
+      tsBtnIPRescan = New ToolStripButton()
+      tsBtnIPLoadPreset = New ToolStripButton()
+      tsBtnIPSavePreset = New ToolStripButton()
       contextMnuIP = New ContextMenuStrip(components)
       contextMnuIP_rescan = New ToolStripMenuItem()
       contextMnuIP_SaveAsPreset = New ToolStripMenuItem()
@@ -58,6 +64,7 @@ Partial Class frmNetScan
       grpBoxAutoSnaphot.SuspendLayout()
       CType(numUpDownMinutes, ComponentModel.ISupportInitialize).BeginInit()
       grpBoxIPRange.SuspendLayout()
+      tsIPRange.SuspendLayout()
       contextMnuIP.SuspendLayout()
       SuspendLayout()
       ' 
@@ -178,69 +185,85 @@ Partial Class frmNetScan
       ' 
       ' scNetScan.Panel1
       ' 
-      scNetScan.Panel1.Controls.Add(grpBoxAutoSnaphot)
       scNetScan.Panel1.Controls.Add(grpBoxIPRange)
+      scNetScan.Panel1.Controls.Add(grpBoxAutoSnaphot)
+      scNetScan.Panel1MinSize = 170
       ' 
       ' scNetScan.Panel2
       ' 
       scNetScan.Panel2.Controls.Add(lvDevices)
       scNetScan.Size = New Size(1184, 490)
-      scNetScan.SplitterDistance = 130
+      scNetScan.SplitterDistance = 210
       scNetScan.TabIndex = 2
       ' 
       ' grpBoxAutoSnaphot
       ' 
-      grpBoxAutoSnaphot.Anchor = AnchorStyles.Top Or AnchorStyles.Bottom Or AnchorStyles.Left Or AnchorStyles.Right
+      grpBoxAutoSnaphot.Controls.Add(lblSnapInfo)
       grpBoxAutoSnaphot.Controls.Add(lblMinutes)
       grpBoxAutoSnaphot.Controls.Add(lblFileName)
       grpBoxAutoSnaphot.Controls.Add(numUpDownMinutes)
       grpBoxAutoSnaphot.Controls.Add(txtBoxSnapFileName)
-      grpBoxAutoSnaphot.Location = New Point(3, 362)
+      grpBoxAutoSnaphot.Dock = DockStyle.Bottom
+      grpBoxAutoSnaphot.Location = New Point(0, 340)
       grpBoxAutoSnaphot.Name = "grpBoxAutoSnaphot"
-      grpBoxAutoSnaphot.Size = New Size(124, 128)
+      grpBoxAutoSnaphot.Size = New Size(210, 150)
       grpBoxAutoSnaphot.TabIndex = 4
       grpBoxAutoSnaphot.TabStop = False
       grpBoxAutoSnaphot.Text = "Auto Snaphot"
       ' 
+      ' lblSnapInfo
+      ' 
+      lblSnapInfo.Anchor = AnchorStyles.Top Or AnchorStyles.Left Or AnchorStyles.Right
+      lblSnapInfo.AutoEllipsis = True
+      lblSnapInfo.Location = New Point(7, 108)
+      lblSnapInfo.Name = "lblSnapInfo"
+      lblSnapInfo.Size = New Size(196, 36)
+      lblSnapInfo.TabIndex = 4
+      lblSnapInfo.UseMnemonic = False
+      ' 
       ' lblMinutes
       ' 
-      lblMinutes.Location = New Point(11, 75)
+      lblMinutes.Location = New Point(7, 78)
       lblMinutes.Name = "lblMinutes"
-      lblMinutes.Size = New Size(107, 17)
+      lblMinutes.Size = New Size(112, 17)
       lblMinutes.TabIndex = 3
-      lblMinutes.Text = "Minutes:"
+      lblMinutes.Text = "Every (minutes):"
       ' 
       ' lblFileName
       ' 
-      lblFileName.Location = New Point(11, 19)
+      lblFileName.Location = New Point(7, 24)
       lblFileName.Name = "lblFileName"
       lblFileName.Size = New Size(107, 17)
       lblFileName.TabIndex = 2
-      lblFileName.Text = "File Name:"
+      lblFileName.Text = "File name:"
       ' 
       ' numUpDownMinutes
       ' 
+      numUpDownMinutes.Anchor = AnchorStyles.Top Or AnchorStyles.Left Or AnchorStyles.Right
       numUpDownMinutes.Increment = New Decimal(New Integer() {10, 0, 0, 0})
-      numUpDownMinutes.Location = New Point(6, 95)
+      numUpDownMinutes.Location = New Point(125, 76)
       numUpDownMinutes.Name = "numUpDownMinutes"
-      numUpDownMinutes.Size = New Size(112, 23)
+      numUpDownMinutes.Size = New Size(75, 23)
       numUpDownMinutes.TabIndex = 1
       ' 
       ' txtBoxSnapFileName
       ' 
-      txtBoxSnapFileName.Location = New Point(8, 39)
+      txtBoxSnapFileName.Anchor = AnchorStyles.Top Or AnchorStyles.Left Or AnchorStyles.Right
+      txtBoxSnapFileName.Location = New Point(10, 45)
       txtBoxSnapFileName.Name = "txtBoxSnapFileName"
-      txtBoxSnapFileName.Size = New Size(110, 23)
+      txtBoxSnapFileName.Size = New Size(190, 23)
       txtBoxSnapFileName.TabIndex = 0
       txtBoxSnapFileName.Text = "NetScan"
       ' 
       ' grpBoxIPRange
       ' 
       grpBoxIPRange.Controls.Add(txtBoxIPRange)
-      grpBoxIPRange.Dock = DockStyle.Top
+      grpBoxIPRange.Controls.Add(lblIPRangeInfo)
+      grpBoxIPRange.Controls.Add(tsIPRange)
+      grpBoxIPRange.Dock = DockStyle.Fill
       grpBoxIPRange.Location = New Point(0, 0)
       grpBoxIPRange.Name = "grpBoxIPRange"
-      grpBoxIPRange.Size = New Size(130, 356)
+      grpBoxIPRange.Size = New Size(210, 340)
       grpBoxIPRange.TabIndex = 3
       grpBoxIPRange.TabStop = False
       grpBoxIPRange.Text = "IP Range"
@@ -251,11 +274,55 @@ Partial Class frmNetScan
       txtBoxIPRange.BackColor = Color.AliceBlue
       txtBoxIPRange.ContextMenuStrip = contextMnuIP
       txtBoxIPRange.Dock = DockStyle.Fill
-      txtBoxIPRange.Location = New Point(3, 19)
+      txtBoxIPRange.Location = New Point(3, 47)
       txtBoxIPRange.Multiline = True
       txtBoxIPRange.Name = "txtBoxIPRange"
-      txtBoxIPRange.Size = New Size(124, 334)
+      txtBoxIPRange.ScrollBars = ScrollBars.Vertical
+      txtBoxIPRange.Size = New Size(204, 268)
       txtBoxIPRange.TabIndex = 3
+      txtBoxIPRange.WordWrap = False
+      ' 
+      ' lblIPRangeInfo
+      ' 
+      lblIPRangeInfo.Dock = DockStyle.Bottom
+      lblIPRangeInfo.Location = New Point(3, 315)
+      lblIPRangeInfo.Name = "lblIPRangeInfo"
+      lblIPRangeInfo.Size = New Size(204, 22)
+      lblIPRangeInfo.TabIndex = 4
+      lblIPRangeInfo.TextAlign = ContentAlignment.MiddleLeft
+      ' 
+      ' tsIPRange
+      ' 
+      tsIPRange.GripStyle = ToolStripGripStyle.Hidden
+      tsIPRange.Items.AddRange(New ToolStripItem() {tsBtnIPRescan, tsBtnIPLoadPreset, tsBtnIPSavePreset})
+      tsIPRange.Location = New Point(3, 19)
+      tsIPRange.Name = "tsIPRange"
+      tsIPRange.Size = New Size(204, 28)
+      tsIPRange.TabIndex = 5
+      ' 
+      ' tsBtnIPRescan
+      ' 
+      tsBtnIPRescan.DisplayStyle = ToolStripItemDisplayStyle.Text
+      tsBtnIPRescan.Name = "tsBtnIPRescan"
+      tsBtnIPRescan.Size = New Size(48, 25)
+      tsBtnIPRescan.Text = "Rescan"
+      tsBtnIPRescan.ToolTipText = "Replace the ranges with the local networks"
+      ' 
+      ' tsBtnIPLoadPreset
+      ' 
+      tsBtnIPLoadPreset.DisplayStyle = ToolStripItemDisplayStyle.Text
+      tsBtnIPLoadPreset.Name = "tsBtnIPLoadPreset"
+      tsBtnIPLoadPreset.Size = New Size(72, 25)
+      tsBtnIPLoadPreset.Text = "Load preset"
+      tsBtnIPLoadPreset.ToolTipText = "Load preset"
+      ' 
+      ' tsBtnIPSavePreset
+      ' 
+      tsBtnIPSavePreset.DisplayStyle = ToolStripItemDisplayStyle.Text
+      tsBtnIPSavePreset.Name = "tsBtnIPSavePreset"
+      tsBtnIPSavePreset.Size = New Size(84, 25)
+      tsBtnIPSavePreset.Text = "Save as preset"
+      tsBtnIPSavePreset.ToolTipText = "Save as preset"
       ' 
       ' contextMnuIP
       ' 
@@ -287,7 +354,7 @@ Partial Class frmNetScan
       lvDevices.BackColor = Color.AliceBlue
       lvDevices.Location = New Point(0, 3)
       lvDevices.Name = "lvDevices"
-      lvDevices.Size = New Size(1048, 487)
+      lvDevices.Size = New Size(970, 487)
       lvDevices.TabIndex = 0
       lvDevices.UseCompatibleStateImageBehavior = False
       ' 
@@ -313,6 +380,8 @@ Partial Class frmNetScan
       CType(numUpDownMinutes, ComponentModel.ISupportInitialize).EndInit()
       grpBoxIPRange.ResumeLayout(False)
       grpBoxIPRange.PerformLayout()
+      tsIPRange.ResumeLayout(False)
+      tsIPRange.PerformLayout()
       contextMnuIP.ResumeLayout(False)
       ResumeLayout(False)
    End Sub
@@ -344,5 +413,11 @@ Partial Class frmNetScan
    Friend WithEvents numUpDownMinutes As NumericUpDown
    Friend WithEvents txtBoxSnapFileName As TextBox
    Friend WithEvents lblMinutes As Label
+   Friend WithEvents lblSnapInfo As Label
+   Friend WithEvents lblIPRangeInfo As Label
+   Friend WithEvents tsIPRange As ToolStrip
+   Friend WithEvents tsBtnIPRescan As ToolStripButton
+   Friend WithEvents tsBtnIPLoadPreset As ToolStripButton
+   Friend WithEvents tsBtnIPSavePreset As ToolStripButton
 
 End Class
